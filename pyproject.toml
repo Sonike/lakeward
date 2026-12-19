@@ -1,0 +1,36 @@
+[project]
+name = "data-platform-mcp"
+version = "0.1.0"
+description = "MCP servers for data platforms: diagnose, fix and roll back Azure Data Factory (Fabric, Databricks next)."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "mcp>=1.28.1,<2",  # 2.x renames annotation fields; upgrade separately
+    "azure-mgmt-datafactory>=6.1.0,<7",  # tested major
+    "azure-identity>=1.25.3",
+]
+keywords = ["mcp", "azure-data-factory", "data-engineering", "claude", "llm"]
+
+[project.urls]
+Repository = "https://github.com/njagan04/mcp-servers"
+
+# One command per platform, so users link only the servers they need.
+[project.scripts]
+adf-mcp = "mcp_adf.server:main"
+
+[dependency-groups]
+dev = ["ruff>=0.9"]
+
+[build-system]
+requires = ["uv_build>=0.8,<0.13"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "mcp_adf"
+module-root = ""
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]
