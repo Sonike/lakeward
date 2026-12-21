@@ -1,15 +1,17 @@
 [project]
 name = "data-platform-mcp"
 version = "0.1.0"
-description = "MCP servers for data platforms: diagnose, fix and roll back Azure Data Factory (Fabric, Databricks next)."
+description = "Open MCP servers for data platforms with safe, reversible writes: Azure Data Factory first; Databricks, Fabric, Synapse and dbt next."
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
 dependencies = [
     "mcp>=1.28.1,<2",  # 2.x renames annotation fields; upgrade separately
     "azure-mgmt-datafactory>=6.1.0,<7",  # tested major
     "azure-identity>=1.25.3",
 ]
-keywords = ["mcp", "azure-data-factory", "data-engineering", "claude", "llm"]
+keywords = ["mcp", "model-context-protocol", "azure-data-factory", "databricks", "microsoft-fabric", "synapse", "dbt", "data-engineering", "dataops"]
 
 [project.urls]
 Repository = "https://github.com/njagan04/mcp-servers"
