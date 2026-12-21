@@ -1,3 +1,4 @@
+import argparse
 import asyncio
 import json
 import os
@@ -11,20 +12,11 @@ from mcp.types import CallToolResult, TextContent, Tool
 
 from mcp_adf import audit, schemas
 from mcp_adf import tools as adf_tools
+from mcp_adf.tools.factories import TargetError, resolve_target
 
-_REQUIRED = ("ADF_SUBSCRIPTION_ID", "ADF_RESOURCE_GROUP", "ADF_FACTORY_NAME")
-if _missing := [k for k in _REQUIRED if not os.environ.get(k)]:
-    sys.exit(f"adf-mcp: missing required environment variables: {', '.join(_missing)}")
-
-_CREDS = {
-    # Auth is the ambient Azure login (auth.get_credential); these are never taken from callers.
-    "tenant_id": None,
-    "client_id": None,
-    "client_secret": None,
-    "subscription_id": os.environ["ADF_SUBSCRIPTION_ID"],
-    "resource_group": os.environ["ADF_RESOURCE_GROUP"],
-    "factory_name": os.environ["ADF_FACTORY_NAME"],
-}
+# Auth is the ambient Azure login (auth.get_credential). Credentials are never taken from
+# tool arguments: these keys always override whatever a caller sends.
+_NO_CREDS = {"tenant_id": None, "client_id": None, "client_secret": None}
 
 # Workflow guidance (diagnose -> propose -> execute -> verify -> undo), sent to the client
 # on connect so every user gets it without pasting project instructions.
@@ -32,12 +24,17 @@ _INSTRUCTIONS = Path(__file__).with_name("instructions.md").read_text(encoding="
 
 server = Server("adf", instructions=_INSTRUCTIONS)
 
-# ADF_MCP_READ_ONLY=1 hides every mutating tool, for pointing the server at prod safely.
-_READ_ONLY = os.environ.get("ADF_MCP_READ_ONLY", "").lower() in ("1", "true", "yes")
-_TOOLS = [t for t in schemas.TOOLS if t.annotations.readOnlyHint or not _READ_ONLY]
-
 _TOOL_MAP = adf_tools.TOOL_REGISTRY
-_ANNOTATIONS = {t.name: t.annotations for t in _TOOLS}
+
+
+def _select_tools(read_only: bool) -> None:
+    """Read-only mode (--read-only or ADF_MCP_READ_ONLY=1) hides and blocks every mutating tool."""
+    global _TOOLS, _ANNOTATIONS
+    _TOOLS = [t for t in schemas.TOOLS if t.annotations.readOnlyHint or not read_only]
+    _ANNOTATIONS = {t.name: t.annotations for t in _TOOLS}
+
+
+_select_tools(os.environ.get("ADF_MCP_READ_ONLY", "").lower() in ("1", "true", "yes"))
 
 
 @server.list_tools()
@@ -65,12 +62,20 @@ async def call_tool(name: str, arguments: dict) -> CallToolResult:
     if fn is None or name not in _ANNOTATIONS:
         raise ValueError(f"Unknown tool: {name}")
     loop = asyncio.get_running_loop()
-    # Server config wins: a caller-supplied key must never redirect credentials or factory.
-    merged = {**arguments, **_CREDS}
     mutating = not _ANNOTATIONS[name].readOnlyHint
+
+    def invoke() -> dict:
+        if name == "list_factories":
+            return fn(subscription_id=arguments.get("subscription_id"))
+        try:
+            target = resolve_target(arguments)
+        except TargetError as exc:
+            return {"error": str(exc)}
+        return fn(**{**arguments, **target, **_NO_CREDS})
+
     start = time.monotonic()
     try:
-        result = await loop.run_in_executor(None, lambda: fn(**merged))
+        result = await loop.run_in_executor(None, invoke)
     except Exception as exc:
         _log_call_best_effort(name, arguments, mutating=mutating,duration_ms=(time.monotonic() - start) * 1000, error=exc)
         raise
@@ -97,6 +102,10 @@ async def run():
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(prog="adf-mcp", description="Azure Data Factory MCP server (stdio).")
+    parser.add_argument("--read-only", action="store_true", help="expose only read-only tools")
+    if parser.parse_args().read_only:
+        _select_tools(True)
     asyncio.run(run())
 
 

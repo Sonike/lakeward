@@ -1,0 +1,101 @@
+"""Factory discovery and per-call target resolution (subscription, resource group, factory)."""
+import json
+import os
+import urllib.request
+from functools import cache
+from pathlib import Path
+
+from azure.core.exceptions import HttpResponseError
+from azure.mgmt.datafactory import DataFactoryManagementClient
+
+from mcp_adf.auth import get_credential
+
+_ARM = "https://management.azure.com"
+
+
+def _subscriptions() -> list[str]:
+    """Enabled subscriptions the login can see (one ARM call, paged)."""
+    token = get_credential().get_token(f"{_ARM}/.default").token
+    url, subs = f"{_ARM}/subscriptions?api-version=2022-12-01", []
+    while url:
+        req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"})
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            body = json.load(resp)
+        subs += [s["subscriptionId"] for s in body.get("value", []) if s.get("state") == "Enabled"]
+        url = body.get("nextLink")
+    return subs
+
+
+def default_subscription() -> str | None:
+    """AZURE_SUBSCRIPTION_ID, else the az CLI's default subscription, else None."""
+    if sub := os.environ.get("AZURE_SUBSCRIPTION_ID"):
+        return sub
+    try:  # az writes this file with a UTF-8 BOM
+        profile = json.loads((Path.home() / ".azure" / "azureProfile.json").read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return None
+    return next((s["id"] for s in profile.get("subscriptions", []) if s.get("isDefault")), None)
+
+
+def _factories_in(subscription_id: str) -> list[dict]:
+    client = DataFactoryManagementClient(get_credential(), subscription_id)
+    return [
+        {
+            "factory_name": f.name,
+            "resource_group": f.id.split("/")[4],
+            "subscription_id": subscription_id,
+            "location": f.location,
+        }
+        for f in client.factories.list()
+    ]
+
+
+def list_factories(subscription_id: str | None = None, **_) -> dict:
+    """Every factory the login can see, in one subscription or across all of them."""
+    factories, skipped = [], []
+    for sub in [subscription_id] if subscription_id else _subscriptions():
+        try:
+            factories += _factories_in(sub)
+        except HttpResponseError as exc:  # no access to one subscription must not hide the rest
+            skipped.append({"subscription_id": sub, "error": exc.message})
+    return {"factories": factories, **({"skipped_subscriptions": skipped} if skipped else {})}
+
+
+@cache
+def _locate(factory_name: str, subscription_id: str | None) -> tuple[str, str] | None:
+    """(subscription_id, resource_group) of a factory; searched across subscriptions if needed."""
+    subs = [subscription_id] if subscription_id else []
+    for sub in subs + [s for s in _subscriptions() if s not in subs]:
+        try:
+            for f in _factories_in(sub):
+                if f["factory_name"].lower() == factory_name.lower():
+                    return sub, f["resource_group"]
+        except HttpResponseError:
+            continue
+    return None
+
+
+class TargetError(ValueError):
+    """The call does not say which factory to use, or the factory can't be found."""
+
+
+def resolve_target(arguments: dict) -> dict:
+    """
+    factory: argument, else ADF_FACTORY_NAME.
+    subscription: argument, else AZURE_SUBSCRIPTION_ID / az CLI default, else found by search.
+    resource group: argument, else ADF_RESOURCE_GROUP when the factory also came from env,
+    else looked up from the factory (ADF factory names are globally unique).
+    """
+    factory = arguments.get("factory_name") or os.environ.get("ADF_FACTORY_NAME")
+    if not factory:
+        raise TargetError("No factory given. Call list_factories, then pass factory_name.")
+    sub = arguments.get("subscription_id") or default_subscription()
+    rg = arguments.get("resource_group")
+    if not rg and not arguments.get("factory_name"):
+        rg = os.environ.get("ADF_RESOURCE_GROUP")
+    if not (sub and rg):
+        found = _locate(factory, sub)
+        if not found:
+            raise TargetError(f"Factory '{factory}' not found in any subscription this login can see. Call list_factories.")
+        sub, rg = sub or found[0], rg or found[1]
+    return {"subscription_id": sub, "resource_group": rg, "factory_name": factory}

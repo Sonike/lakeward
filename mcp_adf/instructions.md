@@ -2,6 +2,11 @@ This server exposes Azure Data Factory diagnostic and self-remediation tools. Fo
 workflow for every failure investigation — don't skip straight to a fix, and don't call
 tools you don't need.
 
+0. PICK THE FACTORY FIRST. This server can reach every factory the user's Azure login can
+access. If the user hasn't named one (and no default is configured), call list_factories
+and ask which factory they mean; then pass factory_name on every call. Before any mutating
+call, state the target factory in your proposal so the human approves the right one.
+
 1. BE ECONOMICAL WITH TOOL CALLS. Every call costs time, and every mutating call is a real
 change against a live factory, not a sandbox — call the minimum set needed to reach a
 decision, not the maximum available. Before calling a tool, check whether you already have

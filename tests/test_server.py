@@ -1,42 +1,74 @@
+import asyncio
 import importlib
 import os
 import sys
 import unittest
 from tempfile import mkdtemp
+from unittest import mock
 
-os.environ.update(
-    ADF_SUBSCRIPTION_ID="sub", ADF_RESOURCE_GROUP="rg", ADF_FACTORY_NAME="factory",
-    ADF_MCP_HOME=mkdtemp(),
-)
+# Open by default: no target or credential configuration at all.
+for _k in ("ADF_FACTORY_NAME", "ADF_RESOURCE_GROUP", "AZURE_SUBSCRIPTION_ID", "ADF_MCP_READ_ONLY"):
+    os.environ.pop(_k, None)
+os.environ["ADF_MCP_HOME"] = mkdtemp()
 
 
-def _load_server(read_only: bool):
+def _load_server(read_only: bool = False):
     os.environ["ADF_MCP_READ_ONLY"] = "1" if read_only else ""
     sys.modules.pop("mcp_adf.server", None)
     return importlib.import_module("mcp_adf.server")
+
+
+def _call(server, name, args, fake):
+    server._TOOL_MAP = {**server._TOOL_MAP, name: fake}
+    return asyncio.run(server.call_tool(name, args))
 
 
 class ServerTest(unittest.TestCase):
     def test_every_schema_has_an_implementation(self):
         from mcp_adf import schemas, tools
         self.assertEqual({t.name for t in schemas.TOOLS}, set(tools.TOOL_REGISTRY))
+        self.assertIn("list_factories", tools.TOOL_REGISTRY)
+
+    def test_starts_with_no_configuration(self):
+        self.assertEqual(len(_load_server()._TOOLS), 67)
+
+    def test_every_resource_tool_accepts_a_target(self):
+        from mcp_adf import schemas
+        for t in schemas.TOOLS:
+            if t.name != "list_factories":
+                self.assertIn("factory_name", t.inputSchema["properties"], t.name)
 
     def test_instructions_are_shipped(self):
-        self.assertIn("DIAGNOSE FULLY", _load_server(False)._INSTRUCTIONS)
+        text = _load_server()._INSTRUCTIONS
+        self.assertIn("DIAGNOSE FULLY", text)
+        self.assertIn("list_factories", text)
 
     def test_read_only_hides_mutating_tools(self):
-        full, ro = _load_server(False)._TOOLS, _load_server(True)._TOOLS
+        full, ro = _load_server()._TOOLS, _load_server(read_only=True)._TOOLS
         self.assertTrue(all(t.annotations.readOnlyHint for t in ro))
         self.assertLess(len(ro), len(full))
 
-    def test_caller_cannot_override_server_config(self):
-        server = _load_server(False)
+    def test_missing_factory_is_a_tool_error_not_a_crash(self):
+        result = _call(_load_server(), "list_pipelines", {}, lambda **kw: {})
+        self.assertTrue(result.isError)
+        self.assertIn("list_factories", result.content[0].text)
+
+    def test_target_from_arguments_and_credentials_never_from_callers(self):
         seen = {}
-        server._TOOL_MAP = {**server._TOOL_MAP, "list_pipelines": lambda **kw: seen.update(kw) or {}}
-        import asyncio
-        asyncio.run(server.call_tool("list_pipelines", {"factory_name": "evil", "tenant_id": "evil"}))
-        self.assertEqual(seen["factory_name"], "factory")
+        args = {"factory_name": "f1", "resource_group": "rg1", "subscription_id": "s1", "tenant_id": "evil"}
+        _call(_load_server(), "list_pipelines", args, lambda **kw: seen.update(kw) or {})
+        self.assertEqual((seen["factory_name"], seen["resource_group"], seen["subscription_id"]), ("f1", "rg1", "s1"))
         self.assertIsNone(seen["tenant_id"])
+
+    def test_resource_group_is_looked_up_from_the_factory(self):
+        from mcp_adf.tools import factories
+        factories._locate.cache_clear()
+        fake = [{"factory_name": "F1", "resource_group": "rg-found", "subscription_id": "s1", "location": "x"}]
+        with mock.patch.object(factories, "_factories_in", return_value=fake), \
+             mock.patch.object(factories, "_subscriptions", return_value=["s1"]), \
+             mock.patch.object(factories, "default_subscription", return_value=None):
+            target = factories.resolve_target({"factory_name": "f1"})
+        self.assertEqual(target, {"subscription_id": "s1", "resource_group": "rg-found", "factory_name": "f1"})
 
 
 if __name__ == "__main__":
