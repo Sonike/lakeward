@@ -70,6 +70,12 @@ class ServerTest(unittest.TestCase):
             target = factories.resolve_target({"factory_name": "f1"})
         self.assertEqual(target, {"subscription_id": "s1", "resource_group": "rg-found", "factory_name": "f1"})
 
+    def test_old_service_principal_settings_fail_closed(self):
+        server = _load_server()
+        with mock.patch.dict(os.environ, {"ADF_CLIENT_SECRET": "x"}), self.assertRaises(SystemExit) as cm:
+            server._check_renamed_settings()
+        self.assertIn("AZURE_CLIENT_SECRET", str(cm.exception.code))
+
 
 if __name__ == "__main__":
     unittest.main()

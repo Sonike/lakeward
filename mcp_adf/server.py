@@ -101,7 +101,23 @@ async def run():
         await server.run(*streams, server.create_initialization_options())
 
 
+# Renamed settings. Fail closed rather than silently run as a different identity
+# (DefaultAzureCredential would otherwise fall back to the user's own az login).
+_RENAMED = {
+    "ADF_TENANT_ID": "AZURE_TENANT_ID",
+    "ADF_CLIENT_ID": "AZURE_CLIENT_ID",
+    "ADF_CLIENT_SECRET": "AZURE_CLIENT_SECRET",
+    "ADF_SUBSCRIPTION_ID": "AZURE_SUBSCRIPTION_ID",
+}
+
+
+def _check_renamed_settings() -> None:
+    if old := [k for k in _RENAMED if os.environ.get(k)]:
+        sys.exit("adf-mcp: rename " + ", ".join(f"{k} -> {_RENAMED[k]}" for k in old))
+
+
 def main() -> None:
+    _check_renamed_settings()
     parser = argparse.ArgumentParser(prog="adf-mcp", description="Azure Data Factory MCP server (stdio).")
     parser.add_argument("--read-only", action="store_true", help="expose only read-only tools")
     if parser.parse_args().read_only:
