@@ -1,48 +1,49 @@
 # Lakeward
 
-[![CI](https://github.com/njagan04/mcp-servers/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/njagan04/mcp-servers/actions/workflows/ci.yml) [![Python](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/) [![MCP](https://img.shields.io/badge/MCP-compatible-6E56CF)](https://modelcontextprotocol.io/) [![uv](https://img.shields.io/badge/packaged%20with-uv-DE5FE9)](https://docs.astral.sh/uv/)
+[![CI](https://github.com/njagan04/mcp-servers/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/njagan04/mcp-servers/actions/workflows/ci.yml) [![Python](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/) [![MCP](https://img.shields.io/badge/MCP-compatible-6E56CF)](https://modelcontextprotocol.io/) [![uv](https://img.shields.io/badge/packaged%20with-uv-DE5FE9)](https://docs.astral.sh/uv/) [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 **Open Model Context Protocol servers that let AI assistants diagnose, repair and roll back data platform workloads, with a human approving every change.**
 
-The servers speak standard MCP, so they work with any MCP client: Claude, GitHub Copilot in VS Code, Cursor, Windsurf, Cline, or your own agent.
+The servers speak standard MCP, so they work with any MCP client: Claude, GitHub Copilot in VS Code, Cursor, Windsurf, Cline, or your own agent. They use the login you already have and need no configuration to start.
 
 ## Platforms
 
 | Platform | Server | Status | Docs |
 |---|---|---|---|
-| Azure Data Factory | `adf-mcp` | Available, 66 tools | [mcp_adf/README.md](mcp_adf/README.md) |
+| Azure Data Factory | `adf-mcp` | Available, 67 tools | [mcp_adf/README.md](mcp_adf/README.md) |
+| Databricks | `databricks-mcp` | Next | |
 | Microsoft Fabric | `fabric-mcp` | Planned | |
-| Databricks | `databricks-mcp` | Planned | |
+| Azure Synapse | `synapse-mcp` | Planned | |
+| dbt | `dbt-mcp` | Planned | |
 
 Each platform is a separate server. Enable only the ones you use.
 
 ## Principles
 
+- **Open by default.** Your own login, any workspace or factory it can reach, no setup.
 - **Evidence before action.** Read run history, errors and real definitions before proposing a fix.
 - **Human in the loop.** Every change carries a stated reason and needs your approval.
 - **Reversible.** Every change is snapshotted first and can be undone.
 - **Audited.** Every tool call is logged, without credentials.
 
+Other MCP servers for these platforms either only read, or write without a safety net. These servers write safely: every change is reasoned, approved, snapshotted and audited. Every server follows the same [server contract](CONTRIBUTING.md#the-server-contract).
+
 ## Quick start
 
-Requires [uv](https://docs.astral.sh/uv/getting-started/installation/). Add a server to your MCP client's config, for example Azure Data Factory:
+Requires [uv](https://docs.astral.sh/uv/getting-started/installation/) and your platform's normal login (for Azure Data Factory: `az login`). Then add the server to your MCP client's config:
 
 ```json
 {
   "mcpServers": {
     "adf": {
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/njagan04/mcp-servers", "adf-mcp"],
-      "env": {
-        "ADF_SUBSCRIPTION_ID": "<subscription-id>",
-        "ADF_RESOURCE_GROUP": "<resource-group>",
-        "ADF_FACTORY_NAME": "<factory-name>",
-        "ADF_MCP_READ_ONLY": "1"
-      }
+      "args": ["--from", "git+https://github.com/njagan04/mcp-servers", "adf-mcp", "--read-only"]
     }
   }
 }
 ```
+
+Drop `--read-only` when you want the assistant to be able to apply fixes.
 
 Where each client keeps its MCP config:
 
@@ -55,7 +56,7 @@ Where each client keeps its MCP config:
 | Cline / Roo Code | MCP Servers panel > Configure |
 | VS Code (GitHub Copilot) | `.vscode/mcp.json`, with a top-level `"servers"` key instead of `"mcpServers"` |
 
-See each platform's README for its settings and tools.
+See each platform's README for optional settings and the full tool reference.
 
 ## Repository layout
 
@@ -75,15 +76,20 @@ uv run ruff check .
 
 ## Roadmap
 
-- [x] Azure Data Factory server, packaged with uv, read-only mode
-- [ ] Microsoft Fabric server
+- [x] Azure Data Factory server: zero-config, per-call factory, read-only mode, packaged with uv
 - [ ] Databricks server
+- [ ] Microsoft Fabric, Azure Synapse and dbt servers
+- [ ] PyPI release
 - [ ] Optional guardrail using a local embedding model
 
 ## Contributing
 
-Issues and pull requests are welcome. For a new platform or a large change, please open an issue first.
+Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for the development setup and the contract every platform server follows.
 
 ## Security
 
 Report vulnerabilities through GitHub's private vulnerability reporting (Security tab > Report a vulnerability), not in public issues.
+
+## License
+
+[MIT](LICENSE)

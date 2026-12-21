@@ -1,8 +1,8 @@
 # Azure Data Factory MCP server
 
-Server `adf-mcp` · 66 tools · [back to overview](../README.md)
+Server `adf-mcp` · 67 tools · [back to overview](../README.md)
 
-Gives an MCP client operational access to one Azure Data Factory. Point it at a failing pipeline and the assistant finds the root cause from run history, activity errors and the real pipeline, dataset, linked service and data flow definitions, proposes a fix, applies it after you approve, verifies the result, and rolls back if the fix did not work.
+Gives an MCP client operational access to every Azure Data Factory your Azure login can reach. No configuration needed: the assistant finds your factories with `list_factories` and picks one per call. Point it at a failing pipeline and the assistant finds the root cause from run history, activity errors and the real pipeline, dataset, linked service and data flow definitions, proposes a fix, applies it after you approve, verifies the result, and rolls back if the fix did not work.
 
 ## Contents
 
@@ -25,19 +25,18 @@ Gives an MCP client operational access to one Azure Data Factory. Point it at a 
 
 ## Quick start
 
-Requires [uv](https://docs.astral.sh/uv/) and access to the factory (see [Permissions](#permissions) for the roles it needs).
+Requires [uv](https://docs.astral.sh/uv/) and an Azure login with access to your factories (see [Permissions](#permissions) for the roles it needs).
+
+```bash
+az login
+```
 
 ```json
 {
   "mcpServers": {
     "adf": {
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/njagan04/mcp-servers", "adf-mcp"],
-      "env": {
-        "ADF_SUBSCRIPTION_ID": "<subscription-id>",
-        "ADF_RESOURCE_GROUP": "<resource-group>",
-        "ADF_FACTORY_NAME": "<factory-name>"
-      }
+      "args": ["--from", "git+https://github.com/njagan04/mcp-servers", "adf-mcp"]
     }
   }
 }
@@ -46,34 +45,35 @@ Requires [uv](https://docs.astral.sh/uv/) and access to the factory (see [Permis
 Claude Code:
 
 ```bash
-claude mcp add adf -e ADF_SUBSCRIPTION_ID=<id> -e ADF_RESOURCE_GROUP=<rg> -e ADF_FACTORY_NAME=<name> \
-  -- uvx --from git+https://github.com/njagan04/mcp-servers adf-mcp
+claude mcp add adf -- uvx --from git+https://github.com/njagan04/mcp-servers adf-mcp
 ```
 
-From a local clone, use `"command": "uv", "args": ["run", "--directory", "/path/to/mcp-servers", "adf-mcp"]`. For local runs with a `.env` file: `uv run --env-file .env adf-mcp`.
+Then ask, for example, "List my data factories" or "Why did `daily_sales_load` fail in `my-factory`?". Add `--read-only` to the args to expose only read-only tools. From a local clone, use `"command": "uv", "args": ["run", "--directory", "/path/to/mcp-servers", "adf-mcp"]`.
 
 ## Configuration
 
-Set by the MCP client as environment variables. No `.env` file is loaded automatically.
+Nothing is required. Authentication uses [`DefaultAzureCredential`](https://learn.microsoft.com/python/api/azure-identity/azure.identity.defaultazurecredential): Azure CLI or `azd` login, VS Code, managed identity, or a service principal via the standard `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET` variables.
 
-| Variable | Required | Description |
-|---|---|---|
-| `ADF_SUBSCRIPTION_ID` | Yes | Azure subscription ID |
-| `ADF_RESOURCE_GROUP` | Yes | Resource group that contains the factory |
-| `ADF_FACTORY_NAME` | Yes | Data Factory name |
-| `ADF_TENANT_ID`, `ADF_CLIENT_ID`, `ADF_CLIENT_SECRET` | No | Service principal. If not all three are set, [`DefaultAzureCredential`](https://learn.microsoft.com/python/api/azure-identity/azure.identity.defaultazurecredential) is used (Azure CLI login, managed identity, `AZURE_*` variables) |
-| `ADF_MCP_READ_ONLY` | No | `1` exposes only the 29 read-only tools and rejects all others |
-| `ADF_MCP_HOME` | No | Directory for the audit log and rollback snapshots. Default `~/.adf-mcp` |
+Every tool accepts optional `factory_name`, `resource_group` and `subscription_id`. When they are omitted, the server fills them in: the subscription from `AZURE_SUBSCRIPTION_ID` or your Azure CLI default, the resource group by looking up the factory. These optional settings are read from the environment the MCP client sets (no `.env` file is loaded):
+
+| Variable / flag | Description |
+|---|---|
+| `ADF_FACTORY_NAME`, `ADF_RESOURCE_GROUP` | Default factory when a call names none |
+| `AZURE_SUBSCRIPTION_ID` | Default subscription |
+| `--read-only` or `ADF_MCP_READ_ONLY=1` | Expose only the 30 read-only tools and reject all others |
+| `ADF_MCP_HOME` | Directory for the audit log and rollback snapshots. Default `~/.adf-mcp` |
+
+The old `ADF_TENANT_ID`, `ADF_CLIENT_ID`, `ADF_CLIENT_SECRET` and `ADF_SUBSCRIPTION_ID` variables are no longer read; the server refuses to start while they are set and names the `AZURE_*` variable to use instead.
 
 ## Safety
 
 | Control | What it does |
 |---|---|
 | Approval | Mutating tools carry MCP annotations (`readOnlyHint`, `destructiveHint`) and require a `reason`, which clients show when asking you to approve. |
-| Fixed target | Factory, subscription and credentials come only from server configuration; a tool call cannot redirect them. |
+| Your identity only | Credentials come only from your Azure login, never from tool arguments. The assistant can reach exactly what your Azure RBAC allows, and names the target factory in every proposed change. |
 | Snapshots | Before any change, the current definition is stored in `ADF_MCP_HOME`. `back_*`, `forward_*` and `rollback_*` move through that history. |
 | Audit log | One JSON line per tool call, never including credentials. |
-| Read-only mode | `ADF_MCP_READ_ONLY=1` removes every write tool. |
+| Read-only mode | `--read-only` or `ADF_MCP_READ_ONLY=1` removes every write tool. |
 
 Recommended client settings: always allow read-only tools (`list_*`, `get_*`); ask every time for mutating tools (`create_*`, `update_*`, `rerun_*`, `cancel_*`, `start_*`, `stop_*`, `rollback_*`, `back_*`, `forward_*`).
 
@@ -87,14 +87,14 @@ Grant the identity the server runs as the smallest role that covers what you use
 
 | Use | Smallest role |
 |---|---|
-| Read-only (diagnose, with `ADF_MCP_READ_ONLY=1`) | The custom role below, or [Reader](https://learn.microsoft.com/en-us/azure/role-based-access-control/built-in-roles/general#reader) |
+| Read-only (diagnose, with `--read-only`) | The custom role below, or [Reader](https://learn.microsoft.com/en-us/azure/role-based-access-control/built-in-roles/general#reader) |
 | Full use (apply fixes, rerun, roll back) | [Data Factory Contributor](https://learn.microsoft.com/en-us/azure/role-based-access-control/built-in-roles/analytics#data-factory-contributor) (`Microsoft.DataFactory/factories/*`) |
 
 **What each group of tools needs** (all under `Microsoft.DataFactory/factories/`):
 
 | Tools | Permissions |
 |---|---|
-| `list_*`, `get_*` definitions, `get_pipeline_run_status`, `get_integration_runtime_status` | `<kind>/read`, `pipelineruns/read`, `integrationruntimes/getstatus/read` |
+| `list_factories` (lists only factories the login can see), `list_*`, `get_*` definitions, `get_pipeline_run_status`, `get_integration_runtime_status` | `Microsoft.DataFactory/factories/read`, `<kind>/read`, `pipelineruns/read`, `integrationruntimes/getstatus/read` |
 | `get_pipeline_run_history`, `list_pipeline_runs`, `get_activity_run_history`, `get_activity_run_error` | `querypipelineruns/action` |
 | `list_activity_runs`, `get_activity_run_io` | `pipelineruns/queryactivityruns/action` |
 | `get_trigger_run_history` | `querytriggerruns/action` |
@@ -136,7 +136,16 @@ Create it with `az role definition create --role-definition @lakeward-adf-reader
 
 ## Tool reference
 
-66 tools by resource type. **Read-only** tools cannot change anything. **Mutating** tools require a `reason` and trigger an approval prompt.
+67 tools by resource type. **Read-only** tools cannot change anything. **Mutating** tools require a `reason` and trigger an approval prompt.
+
+<details open>
+<summary><strong>Discovery</strong> (1 tool)</summary>
+
+| Tool | Type | What it's for |
+|---|---|---|
+| `list_factories` | read-only | Every factory your Azure login can reach, with resource group, subscription and location. Start here when no factory is named. |
+
+</details>
 
 <details open>
 <summary><strong>Pipelines</strong> (18 tools)</summary>
@@ -268,11 +277,12 @@ patches one key in/out, and writes the full set back, so siblings are never affe
 ## Module layout
 
 ```text
-server.py           entry point: stdio transport, configuration, read-only filter, dispatch
+server.py           entry point: stdio transport, target resolution, read-only filter, dispatch
 instructions.md     workflow instructions sent on connect
-auth.py             service principal or DefaultAzureCredential
+auth.py             your Azure login (DefaultAzureCredential)
 audit.py            audit log
 tools/              tool implementations, one module per resource type
+  factories.py      list_factories and per-call target resolution
   _shared.py        client construction, wire-format conversion, input validation
   _checkpoints.py   snapshot, rollback, back and forward engine
 schemas/            MCP tool schemas, mirroring tools/
