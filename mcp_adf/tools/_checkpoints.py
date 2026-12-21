@@ -19,7 +19,14 @@ _SNAPSHOT_DIR = STATE_DIR / "_snapshot"
 
 def _snapshot_dir(kind: str, factory_name: str, resource_name: str) -> Path:
     """One directory per resource, grouped by kind first (all pipelines together, etc)."""
-    d = _SNAPSHOT_DIR / kind / f"{factory_name}__{resource_name}"
+    # Names come from tool arguments: never let one escape the snapshot folder
+    # ("../x", "a/b", or a Windows drive like "C:x").
+    leaf = f"{factory_name}__{resource_name}"
+    if any(c in leaf for c in '/\\:') or leaf in (".", ".."):
+        raise ValueError(f"Invalid resource name for a snapshot: {leaf!r}")
+    d = _SNAPSHOT_DIR / kind / leaf
+    if not d.resolve().is_relative_to(_SNAPSHOT_DIR.resolve()):
+        raise ValueError(f"Invalid resource name for a snapshot: {leaf!r}")
     d.mkdir(parents=True, exist_ok=True)
     return d
 

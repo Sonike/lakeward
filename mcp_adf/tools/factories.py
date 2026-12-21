@@ -1,6 +1,7 @@
 """Factory discovery and per-call target resolution (subscription, resource group, factory)."""
 import json
 import os
+import re
 import urllib.request
 from functools import cache
 from pathlib import Path
@@ -79,6 +80,21 @@ class TargetError(ValueError):
     """The call does not say which factory to use, or the factory can't be found."""
 
 
+# Azure naming rules. Checked before a name reaches the API or the snapshot folder.
+_NAME_RULES = {
+    "factory_name": re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{1,61}[A-Za-z0-9])"),
+    "resource_group": re.compile(r"[-\w.()]{0,89}[-\w()]"),
+    "subscription_id": re.compile(r"[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}"),
+}
+
+
+def _validated(target: dict) -> dict:
+    for key, rule in _NAME_RULES.items():
+        if not rule.fullmatch(target[key]):
+            raise TargetError(f"Invalid {key}: {target[key]!r}")
+    return target
+
+
 def resolve_target(arguments: dict) -> dict:
     """
     factory: argument, else ADF_FACTORY_NAME.
@@ -89,6 +105,8 @@ def resolve_target(arguments: dict) -> dict:
     factory = arguments.get("factory_name") or os.environ.get("ADF_FACTORY_NAME")
     if not factory:
         raise TargetError("No factory given. Call list_factories, then pass factory_name.")
+    if not _NAME_RULES["factory_name"].fullmatch(factory):
+        raise TargetError(f"Invalid factory_name: {factory!r}")
     sub = arguments.get("subscription_id") or default_subscription()
     rg = arguments.get("resource_group")
     if not rg and not arguments.get("factory_name"):
@@ -98,4 +116,4 @@ def resolve_target(arguments: dict) -> dict:
         if not found:
             raise TargetError(f"Factory '{factory}' not found in any subscription this login can see. Call list_factories.")
         sub, rg = sub or found[0], rg or found[1]
-    return {"subscription_id": sub, "resource_group": rg, "factory_name": factory}
+    return _validated({"subscription_id": sub, "resource_group": rg, "factory_name": factory})

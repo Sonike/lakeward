@@ -10,6 +10,7 @@ from unittest import mock
 for _k in ("ADF_FACTORY_NAME", "ADF_RESOURCE_GROUP", "AZURE_SUBSCRIPTION_ID", "ADF_MCP_READ_ONLY"):
     os.environ.pop(_k, None)
 os.environ["ADF_MCP_HOME"] = mkdtemp()
+_SUB = "00000000-0000-0000-0000-000000000001"
 
 
 def _load_server(read_only: bool = False):
@@ -55,20 +56,28 @@ class ServerTest(unittest.TestCase):
 
     def test_target_from_arguments_and_credentials_never_from_callers(self):
         seen = {}
-        args = {"factory_name": "f1", "resource_group": "rg1", "subscription_id": "s1", "tenant_id": "evil"}
+        args = {"factory_name": "f1x", "resource_group": "rg1", "subscription_id": _SUB, "tenant_id": "evil"}
         _call(_load_server(), "list_pipelines", args, lambda **kw: seen.update(kw) or {})
-        self.assertEqual((seen["factory_name"], seen["resource_group"], seen["subscription_id"]), ("f1", "rg1", "s1"))
+        self.assertEqual((seen["factory_name"], seen["resource_group"], seen["subscription_id"]), ("f1x", "rg1", _SUB))
         self.assertIsNone(seen["tenant_id"])
 
     def test_resource_group_is_looked_up_from_the_factory(self):
         from mcp_adf.tools import factories
         factories._locate.cache_clear()
-        fake = [{"factory_name": "F1", "resource_group": "rg-found", "subscription_id": "s1", "location": "x"}]
+        fake = [{"factory_name": "F1X", "resource_group": "rg-found", "subscription_id": _SUB, "location": "x"}]
         with mock.patch.object(factories, "_factories_in", return_value=fake), \
-             mock.patch.object(factories, "_subscriptions", return_value=["s1"]), \
+             mock.patch.object(factories, "_subscriptions", return_value=[_SUB]), \
              mock.patch.object(factories, "default_subscription", return_value=None):
-            target = factories.resolve_target({"factory_name": "f1"})
-        self.assertEqual(target, {"subscription_id": "s1", "resource_group": "rg-found", "factory_name": "f1"})
+            target = factories.resolve_target({"factory_name": "f1x"})
+        self.assertEqual(target, {"subscription_id": _SUB, "resource_group": "rg-found", "factory_name": "f1x"})
+
+    def test_names_cannot_escape_the_snapshot_folder(self):
+        from mcp_adf.tools import _checkpoints, factories
+        for bad in ("../../etc", "a/b", "C:x", "..\\x"):
+            with self.assertRaises(factories.TargetError):
+                factories.resolve_target({"factory_name": bad, "resource_group": "rg", "subscription_id": _SUB})
+            with self.assertRaises(ValueError):
+                _checkpoints._snapshot_dir("pipelines", "f1x", bad)
 
     def test_old_service_principal_settings_fail_closed(self):
         server = _load_server()
