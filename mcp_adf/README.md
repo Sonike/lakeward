@@ -1,6 +1,6 @@
 # Azure Data Factory MCP server
 
-Server `adf-mcp` · 67 tools · [back to overview](../README.md)
+Server `lakeward-adf` · 67 tools · [back to overview](../README.md)
 
 Gives an MCP client operational access to every Azure Data Factory your Azure login can reach. No configuration needed: the assistant finds your factories with `list_factories` and picks one per call. Point it at a failing pipeline and the assistant finds the root cause from run history, activity errors and the real pipeline, dataset, linked service and data flow definitions, proposes a fix, applies it after you approve, verifies the result, and rolls back if the fix did not work.
 
@@ -36,7 +36,7 @@ az login
   "mcpServers": {
     "adf": {
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/njagan04/mcp-servers", "adf-mcp"]
+      "args": ["--from", "git+https://github.com/njagan04/lakeward", "lakeward-adf"]
     }
   }
 }
@@ -45,10 +45,10 @@ az login
 Claude Code:
 
 ```bash
-claude mcp add adf -- uvx --from git+https://github.com/njagan04/mcp-servers adf-mcp
+claude mcp add adf -- uvx --from git+https://github.com/njagan04/lakeward lakeward-adf
 ```
 
-Then ask, for example, "List my data factories" or "Why did `daily_sales_load` fail in `my-factory`?". Add `--read-only` to the args to expose only read-only tools. From a local clone, use `"command": "uv", "args": ["run", "--directory", "/path/to/mcp-servers", "adf-mcp"]`.
+Then ask, for example, "List my data factories" or "Why did `daily_sales_load` fail in `my-factory`?". Add `--read-only` to the args to expose only read-only tools. From a local clone, use `"command": "uv", "args": ["run", "--directory", "/path/to/lakeward", "lakeward-adf"]`.
 
 ## Configuration
 
@@ -61,7 +61,7 @@ Every tool accepts optional `factory_name`, `resource_group` and `subscription_i
 | `ADF_FACTORY_NAME`, `ADF_RESOURCE_GROUP` | Default factory when a call names none |
 | `AZURE_SUBSCRIPTION_ID` | Default subscription |
 | `--read-only` or `ADF_MCP_READ_ONLY=1` | Expose only the 30 read-only tools and reject all others |
-| `ADF_MCP_HOME` | Directory for the audit log and rollback snapshots. Default `~/.adf-mcp` |
+| `ADF_MCP_HOME` | Directory for the audit log and rollback snapshots. Default `~/.lakeward/adf` |
 
 The old `ADF_TENANT_ID`, `ADF_CLIENT_ID`, `ADF_CLIENT_SECRET` and `ADF_SUBSCRIPTION_ID` variables are no longer read; the server refuses to start while they are set and names the `AZURE_*` variable to use instead.
 

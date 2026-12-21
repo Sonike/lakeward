@@ -5,7 +5,7 @@ from pathlib import Path
 
 # Runtime state (audit logs, rollback snapshots) lives outside the package so it survives
 # reinstalls and works from site-packages. Override with ADF_MCP_HOME.
-STATE_DIR = Path(os.environ.get("ADF_MCP_HOME") or Path.home() / ".adf-mcp")
+STATE_DIR = Path(os.environ.get("ADF_MCP_HOME") or Path.home() / ".lakeward" / "adf")
 _LOG_DIR = STATE_DIR / "_logs"
 
 

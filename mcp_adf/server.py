@@ -113,12 +113,12 @@ _RENAMED = {
 
 def _check_renamed_settings() -> None:
     if old := [k for k in _RENAMED if os.environ.get(k)]:
-        sys.exit("adf-mcp: rename " + ", ".join(f"{k} -> {_RENAMED[k]}" for k in old))
+        sys.exit("lakeward-adf: rename " + ", ".join(f"{k} -> {_RENAMED[k]}" for k in old))
 
 
 def main() -> None:
     _check_renamed_settings()
-    parser = argparse.ArgumentParser(prog="adf-mcp", description="Azure Data Factory MCP server (stdio).")
+    parser = argparse.ArgumentParser(prog="lakeward-adf", description="Azure Data Factory MCP server (stdio).")
     parser.add_argument("--read-only", action="store_true", help="expose only read-only tools")
     if parser.parse_args().read_only:
         _select_tools(True)

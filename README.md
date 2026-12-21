@@ -1,6 +1,6 @@
 # Lakeward
 
-[![CI](https://github.com/njagan04/mcp-servers/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/njagan04/mcp-servers/actions/workflows/ci.yml) [![Python](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/) [![MCP](https://img.shields.io/badge/MCP-compatible-6E56CF)](https://modelcontextprotocol.io/) [![uv](https://img.shields.io/badge/packaged%20with-uv-DE5FE9)](https://docs.astral.sh/uv/) [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![CI](https://github.com/njagan04/lakeward/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/njagan04/lakeward/actions/workflows/ci.yml) [![Python](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/) [![MCP](https://img.shields.io/badge/MCP-compatible-6E56CF)](https://modelcontextprotocol.io/) [![uv](https://img.shields.io/badge/packaged%20with-uv-DE5FE9)](https://docs.astral.sh/uv/) [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 **Open Model Context Protocol servers that let AI assistants diagnose, repair and roll back data platform workloads, with a human approving every change.**
 
@@ -10,11 +10,11 @@ The servers speak standard MCP, so they work with any MCP client: Claude, GitHub
 
 | Platform | Server | Status | Docs |
 |---|---|---|---|
-| Azure Data Factory | `adf-mcp` | Available, 67 tools | [mcp_adf/README.md](mcp_adf/README.md) |
-| Databricks | `databricks-mcp` | Next | |
-| Microsoft Fabric | `fabric-mcp` | Planned | |
-| Azure Synapse | `synapse-mcp` | Planned | |
-| dbt | `dbt-mcp` | Planned | |
+| Azure Data Factory | `lakeward-adf` | Available, 67 tools | [mcp_adf/README.md](mcp_adf/README.md) |
+| Databricks | `lakeward-databricks` | Next | |
+| Microsoft Fabric | `lakeward-fabric` | Planned | |
+| Azure Synapse | `lakeward-synapse` | Planned | |
+| dbt | `lakeward-dbt` | Planned | |
 
 Each platform is a separate server. Enable only the ones you use.
 
@@ -37,7 +37,7 @@ Requires [uv](https://docs.astral.sh/uv/getting-started/installation/) and your 
   "mcpServers": {
     "adf": {
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/njagan04/mcp-servers", "adf-mcp", "--read-only"]
+      "args": ["--from", "git+https://github.com/njagan04/lakeward", "lakeward-adf", "--read-only"]
     }
   }
 }

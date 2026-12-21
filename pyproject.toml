@@ -1,5 +1,5 @@
 [project]
-name = "data-platform-mcp"
+name = "lakeward"
 version = "0.1.0"
 description = "Open MCP servers for data platforms with safe, reversible writes: Azure Data Factory first; Databricks, Fabric, Synapse and dbt next."
 readme = "README.md"
@@ -14,11 +14,11 @@ dependencies = [
 keywords = ["mcp", "model-context-protocol", "azure-data-factory", "databricks", "microsoft-fabric", "synapse", "dbt", "data-engineering", "dataops"]
 
 [project.urls]
-Repository = "https://github.com/njagan04/mcp-servers"
+Repository = "https://github.com/njagan04/lakeward"
 
 # One command per platform, so users link only the servers they need.
 [project.scripts]
-adf-mcp = "mcp_adf.server:main"
+lakeward-adf = "mcp_adf.server:main"
 
 [dependency-groups]
 dev = ["ruff>=0.9"]

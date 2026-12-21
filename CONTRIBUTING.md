@@ -23,9 +23,9 @@ Every platform server in this repository (Azure Data Factory today; Databricks, 
 | Per-call target, with discovery | Every tool takes the platform's target as optional arguments (ADF: `factory_name`; Databricks, Fabric, Synapse: workspace). Each server ships a read-only `list_<targets>` discovery tool. Environment variables may set defaults, never requirements. |
 | Read-only switch | `--read-only` and `<PLATFORM>_MCP_READ_ONLY=1` hide and reject every mutating tool. |
 | Safe writes | Mutating tools require a `reason`, carry MCP annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`), snapshot the current definition before changing it, and offer `back_*`, `forward_*` and `rollback_*`. |
-| Audit | One JSON line per tool call under `<PLATFORM>_MCP_HOME` (default `~/.<platform>-mcp`), never including credentials. |
+| Audit | One JSON line per tool call under `<PLATFORM>_MCP_HOME` (default `~/.lakeward/<platform>`), never including credentials. |
 | Instructions | Each server ships an `instructions.md`, sent to the client on connect: pick the target, diagnose, propose, approve, apply, verify, undo. |
-| Packaging | One package per platform (`mcp_<platform>/`), one console script (`<platform>-mcp`) in `pyproject.toml`, and its own `README.md` with install, configuration, safety and a full tool reference. |
+| Packaging | One package per platform (`mcp_<platform>/`), one console script (`lakeward-<platform>`) in `pyproject.toml`, and its own `README.md` with install, configuration, safety and a full tool reference. |
 
 ## Adding a platform
 
