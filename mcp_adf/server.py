@@ -17,10 +17,10 @@ if _missing := [k for k in _REQUIRED if not os.environ.get(k)]:
     sys.exit(f"adf-mcp: missing required environment variables: {', '.join(_missing)}")
 
 _CREDS = {
-    # Optional: without all three, auth falls back to DefaultAzureCredential.
-    "tenant_id": os.environ.get("ADF_TENANT_ID"),
-    "client_id": os.environ.get("ADF_CLIENT_ID"),
-    "client_secret": os.environ.get("ADF_CLIENT_SECRET"),
+    # Auth is the ambient Azure login (auth.get_credential); these are never taken from callers.
+    "tenant_id": None,
+    "client_id": None,
+    "client_secret": None,
     "subscription_id": os.environ["ADF_SUBSCRIPTION_ID"],
     "resource_group": os.environ["ADF_RESOURCE_GROUP"],
     "factory_name": os.environ["ADF_FACTORY_NAME"],

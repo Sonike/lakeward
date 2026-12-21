@@ -7,8 +7,10 @@ import azure.mgmt.datafactory.models as _adf_models
 from mcp_adf.auth import get_credential
 
 
-def _client(tenant_id: str | None, client_id: str | None, client_secret: str | None, subscription_id: str) -> DataFactoryManagementClient:
-    return DataFactoryManagementClient(get_credential(tenant_id, client_id, client_secret), subscription_id)
+def _client(tenant_id, client_id, client_secret, subscription_id: str) -> DataFactoryManagementClient:
+    # tenant_id/client_id/client_secret are always None now (kept so the 66 tool
+    # signatures stay unchanged); auth comes from the ambient Azure login.
+    return DataFactoryManagementClient(get_credential(), subscription_id)
 
 
 def _to_wire_dict(resource) -> dict:
