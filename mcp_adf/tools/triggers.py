@@ -1,10 +1,10 @@
 from datetime import datetime, timedelta, timezone
 
 from azure.core.exceptions import ResourceNotFoundError
-from azure.mgmt.datafactory.models import RunFilterParameters, TriggerResource
+from azure.mgmt.datafactory.models import RunFilterParameters, RunQueryFilter, TriggerResource
 
 from mcp_adf.tools._checkpoints import _ensure_baseline, _record_drift, _find_snapshot, _list_snapshots, _navigate, _push_snapshot
-from mcp_adf.tools._shared import _client, _reject_if_dropped_fields, _reject_if_miscased, _to_wire_dict, _live
+from mcp_adf.tools._shared import _client, _reject_if_dropped_fields, _reject_if_miscased, _to_wire_dict, _live, _all_runs
 
 
 def create_trigger(
@@ -149,8 +149,12 @@ def get_trigger_run_history(
     run_filter = RunFilterParameters(
         last_updated_after=now - timedelta(days=days),
         last_updated_before=now,
+        filters=[RunQueryFilter(operand="TriggerName", operator="Equals", values=[trigger_name])],
     )
-    runs = client.trigger_runs.query_by_factory(resource_group, factory_name, run_filter)
+    runs = _all_runs(
+        lambda p: client.trigger_runs.query_by_factory(resource_group, factory_name, p),
+        run_filter, "TriggerRunTimestamp",
+    )
     return {
         "runs": [
             {
@@ -160,7 +164,7 @@ def get_trigger_run_history(
                 "message": r.message,
                 "timestamp": str(r.trigger_run_timestamp),
             }
-            for r in runs.value
+            for r in runs
             if r.trigger_name == trigger_name
         ]
     }

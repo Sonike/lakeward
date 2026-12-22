@@ -5,7 +5,7 @@ from azure.mgmt.datafactory import DataFactoryManagementClient
 from azure.mgmt.datafactory.models import PipelineResource, RunFilterParameters, RunQueryFilter
 
 from mcp_adf.tools._checkpoints import _ensure_baseline, _record_drift, _find_snapshot, _list_snapshots, _navigate, _push_snapshot
-from mcp_adf.tools._shared import _client, _reject_if_dropped_fields, _reject_if_miscased, _to_wire_dict, _live
+from mcp_adf.tools._shared import _client, _reject_if_dropped_fields, _reject_if_miscased, _to_wire_dict, _live, _all_runs
 
 
 def list_pipelines(
@@ -94,10 +94,11 @@ def _get_failed_activities_for_run(
         last_updated_after=window_start,
         last_updated_before=window_end,
     )
-    activities = client.activity_runs.query_by_pipeline_run(
-        resource_group, factory_name, run_id, activity_filter
+    activities = _all_runs(
+        lambda p: client.activity_runs.query_by_pipeline_run(resource_group, factory_name, run_id, p),
+        activity_filter, "ActivityRunStart",
     )
-    return [a for a in activities.value if a.status == "Failed"]
+    return [a for a in activities if a.status == "Failed"]
 
 
 def _follow_single_chain(
@@ -252,8 +253,8 @@ def get_activity_run_error(
         last_updated_before=window_end,
         filters=[RunQueryFilter(operand="PipelineName", operator="Equals", values=[pipeline_name])],
     )
-    runs = client.pipeline_runs.query_by_factory(resource_group, factory_name, run_filter)
-    failed_runs = [r for r in runs.value if r.status == "Failed"]
+    runs = _all_runs(lambda p: client.pipeline_runs.query_by_factory(resource_group, factory_name, p), run_filter, "RunStart")
+    failed_runs = [r for r in runs if r.status == "Failed"]
     if not failed_runs:
         return {"error": "no_failed_run_found"}
 
@@ -286,7 +287,10 @@ def list_activity_runs(
         last_updated_after=now - timedelta(days=days),
         last_updated_before=now,
     )
-    activities = client.activity_runs.query_by_pipeline_run(resource_group, factory_name, run_id, activity_filter)
+    activities = _all_runs(
+        lambda p: client.activity_runs.query_by_pipeline_run(resource_group, factory_name, run_id, p),
+        activity_filter, "ActivityRunStart",
+    )
     return {
         "run_id": run_id,
         "activities": [
@@ -299,7 +303,7 @@ def list_activity_runs(
                 "end": str(a.activity_run_end),
                 "duration_in_ms": a.duration_in_ms,
             }
-            for a in activities.value
+            for a in activities
         ],
     }
 
@@ -331,8 +335,11 @@ def get_activity_run_io(
         last_updated_after=now - timedelta(days=days),
         last_updated_before=now,
     )
-    activities = client.activity_runs.query_by_pipeline_run(resource_group, factory_name, run_id, activity_filter)
-    for a in activities.value:
+    activities = _all_runs(
+        lambda p: client.activity_runs.query_by_pipeline_run(resource_group, factory_name, run_id, p),
+        activity_filter, "ActivityRunStart",
+    )
+    for a in activities:
         if a.activity_run_id == activity_run_id:
             return {
                 "activity_run_id": activity_run_id,
@@ -371,7 +378,7 @@ def get_pipeline_run_history(
         last_updated_before=now,
         filters=[RunQueryFilter(operand="PipelineName", operator="Equals", values=[pipeline_name])],
     )
-    runs = client.pipeline_runs.query_by_factory(resource_group, factory_name, run_filter)
+    runs = _all_runs(lambda p: client.pipeline_runs.query_by_factory(resource_group, factory_name, p), run_filter, "RunStart")
     return {
         "runs": [
             {
@@ -384,7 +391,7 @@ def get_pipeline_run_history(
                     "type": getattr(r.invoked_by, "invoked_by_type", None),
                 } if r.invoked_by else None,
             }
-            for r in runs.value
+            for r in runs
         ]
     }
 
@@ -402,7 +409,7 @@ def list_pipeline_runs(
         last_updated_after=now - timedelta(hours=hours),
         last_updated_before=now,
     )
-    runs = client.pipeline_runs.query_by_factory(resource_group, factory_name, run_filter)
+    runs = _all_runs(lambda p: client.pipeline_runs.query_by_factory(resource_group, factory_name, p), run_filter, "RunStart")
     return {
         "runs": [
             {
@@ -416,7 +423,7 @@ def list_pipeline_runs(
                     "type": getattr(r.invoked_by, "invoked_by_type", None),
                 } if r.invoked_by else None,
             }
-            for r in runs.value
+            for r in runs
         ]
     }
 
@@ -485,8 +492,8 @@ def get_activity_run_history(
         last_updated_before=window_end,
         filters=[RunQueryFilter(operand="PipelineName", operator="Equals", values=[pipeline_name])],
     )
-    runs = client.pipeline_runs.query_by_factory(resource_group, factory_name, run_filter)
-    failed_runs = [r for r in runs.value if r.status == "Failed"][:5]  # cap at 5 most recent
+    runs = _all_runs(lambda p: client.pipeline_runs.query_by_factory(resource_group, factory_name, p), run_filter, "RunStart")
+    failed_runs = [r for r in runs if r.status == "Failed"][:5]  # 5 most recent (runs are newest first)
 
     # Aggregate: activity_name → {failure_count, last_error_code, last_failed_at}
     aggregated: dict[str, dict] = {}

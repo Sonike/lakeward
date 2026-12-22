@@ -5,6 +5,7 @@ from azure.core.exceptions import ResourceNotFoundError
 
 from azure.mgmt.datafactory import DataFactoryManagementClient
 import azure.mgmt.datafactory.models as _adf_models
+from azure.mgmt.datafactory.models import RunQueryOrderBy
 
 from mcp_adf.auth import get_credential
 
@@ -320,3 +321,27 @@ def _live(get) -> dict | None:
         return _to_wire_dict(get())
     except ResourceNotFoundError:
         return None
+
+
+# ponytail: hard cap on rows per query; a factory with more runs than this in one window
+# should be narrowed by time, not paged in full.
+_MAX_RUNS = 10_000
+
+
+def _all_runs(query, run_filter, order_field: str) -> list:
+    """
+    Every run matching `run_filter`, newest first. ADF returns at most 100 runs per call
+    with a continuation_token and no order unless asked, so a single call silently misses
+    runs on a busy factory. `query` takes the filter and calls query_by_factory /
+    query_by_pipeline_run; `order_field` is "RunStart", "ActivityRunStart" or
+    "TriggerRunTimestamp".
+    """
+    run_filter.order_by = [RunQueryOrderBy(order_by=order_field, order="DESC")]
+    run_filter.continuation_token = None
+    runs: list = []
+    while True:
+        page = query(run_filter)
+        runs.extend(page.value or [])
+        if not page.continuation_token or len(runs) >= _MAX_RUNS:
+            return runs[:_MAX_RUNS]
+        run_filter.continuation_token = page.continuation_token
