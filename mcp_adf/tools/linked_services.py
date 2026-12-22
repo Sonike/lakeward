@@ -5,6 +5,43 @@ from mcp_adf.tools._checkpoints import _ensure_baseline, _find_snapshot, _list_s
 from mcp_adf.tools._shared import _client, _reject_if_dropped_fields, _reject_if_miscased, _to_wire_dict
 
 
+def _masked_secrets(value, path: str = "") -> list[str]:
+    """Paths of SecureString values that are ADF's mask ("**********"), not a real secret.
+    ADF never returns secrets, so a definition read back from Azure (or stored in a snapshot)
+    holds the mask; writing it would replace the real secret with the asterisks."""
+    if isinstance(value, dict):
+        if value.get("type") == "SecureString" and set(str(value.get("value", ""))) == {"*"}:
+            return [path or "."]
+        return [p for k, v in value.items() for p in _masked_secrets(v, f"{path}.{k}" if path else k)]
+    if isinstance(value, list):
+        return [p for i, v in enumerate(value) for p in _masked_secrets(v, f"{path}[{i}]")]
+    return []
+
+
+def _to_resource(definition: dict) -> tuple[LinkedServiceResource | None, dict | None]:
+    """Validated LinkedServiceResource for a write, or (None, error). Every write path
+    (create, update, rollback, back/forward) goes through here."""
+    masked = _masked_secrets(definition)
+    if masked:
+        return None, {
+            "error": "masked_secret",
+            "fields": masked,
+            "message": (
+                "These secrets are ADF's mask ('**********'), not the real values: writing them "
+                "would replace the real secrets. Nothing was changed. Put the real secret in "
+                "these fields, or use an Azure Key Vault reference instead of a SecureString."
+            ),
+        }
+    error = _reject_if_dropped_fields({"properties": definition}, LinkedServiceResource, "linked service")
+    if error:
+        return None, error
+    resource = LinkedServiceResource.deserialize({"properties": definition})
+    error = _reject_if_miscased(resource, "linked service")
+    if error:
+        return None, error
+    return resource, None
+
+
 def create_linked_service(
     service_name: str, factory_name: str,
     subscription_id: str, resource_group: str,
@@ -37,11 +74,7 @@ def create_linked_service(
         state_name="before-creation", action="create",
     )
 
-    error = _reject_if_dropped_fields({"properties": definition}, LinkedServiceResource, "linked service")
-    if error:
-        return error
-    linked_service_resource = LinkedServiceResource.deserialize({"properties": definition})
-    error = _reject_if_miscased(linked_service_resource, "linked service")
+    linked_service_resource, error = _to_resource(definition)
     if error:
         return error
     created = client.linked_services.create_or_update(resource_group, factory_name, service_name, linked_service_resource)
@@ -133,17 +166,13 @@ def update_linked_service_definition(
     full history design. `definition` should be get_linked_service_definition_raw's output
     with edits applied.
     """
+    linked_service_resource, error = _to_resource(definition)
+    if error:
+        return error
     client = _client(tenant_id, client_id, client_secret, subscription_id)
     current = client.linked_services.get(resource_group, factory_name, service_name)
     _ensure_baseline("linkedservice", factory_name, service_name, _to_wire_dict(current), reason)
 
-    error = _reject_if_dropped_fields({"properties": definition}, LinkedServiceResource, "linked service")
-    if error:
-        return error
-    linked_service_resource = LinkedServiceResource.deserialize({"properties": definition})
-    error = _reject_if_miscased(linked_service_resource, "linked service")
-    if error:
-        return error
     updated = client.linked_services.create_or_update(resource_group, factory_name, service_name, linked_service_resource)
 
     saved = _push_snapshot(
@@ -215,11 +244,7 @@ def rollback_linked_service_definition(
         )
         return {"service_name": service_name, "rolled_back_to": target["state_name"], "deleted": True, "reason": reason}
 
-    error = _reject_if_dropped_fields({"properties": target["definition"]}, LinkedServiceResource, "linked service")
-    if error:
-        return error
-    linked_service_resource = LinkedServiceResource.deserialize({"properties": target["definition"]})
-    error = _reject_if_miscased(linked_service_resource, "linked service")
+    linked_service_resource, error = _to_resource(target["definition"])
     if error:
         return error
     updated = client.linked_services.create_or_update(resource_group, factory_name, service_name, linked_service_resource)
@@ -238,11 +263,7 @@ def _linked_service_navigate(
     client = _client(tenant_id, client_id, client_secret, subscription_id)
 
     def apply(definition: dict) -> dict | None:
-        error = _reject_if_dropped_fields({"properties": definition}, LinkedServiceResource, "linked service")
-        if error:
-            return error
-        linked_service_resource = LinkedServiceResource.deserialize({"properties": definition})
-        error = _reject_if_miscased(linked_service_resource, "linked service")
+        linked_service_resource, error = _to_resource(definition)
         if error:
             return error
         client.linked_services.create_or_update(resource_group, factory_name, service_name, linked_service_resource)
