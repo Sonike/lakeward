@@ -1,8 +1,8 @@
 from azure.core.exceptions import ResourceNotFoundError
 from azure.mgmt.datafactory.models import DataFlowResource
 
-from mcp_adf.tools._checkpoints import _ensure_baseline, _find_snapshot, _list_snapshots, _navigate, _push_snapshot
-from mcp_adf.tools._shared import _client, _reject_if_dropped_fields, _reject_if_miscased, _to_wire_dict
+from mcp_adf.tools._checkpoints import _ensure_baseline, _record_drift, _find_snapshot, _list_snapshots, _navigate, _push_snapshot
+from mcp_adf.tools._shared import _client, _reject_if_dropped_fields, _reject_if_miscased, _to_wire_dict, _live
 
 
 def list_data_flows(
@@ -178,6 +178,7 @@ def rollback_data_flow_definition(
     target = _find_snapshot("dataflow", factory_name, data_flow_name, state_name)
     if target is None:
         return {"error": "state_not_found", "data_flow_name": data_flow_name, "state_name": state_name}
+    _record_drift("dataflow", factory_name, data_flow_name, _live(lambda: client.data_flows.get(resource_group, factory_name, data_flow_name)))
 
     if target["action"] == "create":
         if not confirm_delete:
@@ -236,6 +237,7 @@ def _data_flow_navigate(
     return _navigate(
         "dataflow", factory_name, data_flow_name, "data_flow_name", direction, reason, confirm_delete,
         delete_fn=lambda: client.data_flows.delete(resource_group, factory_name, data_flow_name),
+        live_fn=lambda: _live(lambda: client.data_flows.get(resource_group, factory_name, data_flow_name)),
         apply_fn=apply,
     )
 

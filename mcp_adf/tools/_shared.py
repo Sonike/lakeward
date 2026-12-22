@@ -1,6 +1,8 @@
 import copy
 import re
 
+from azure.core.exceptions import ResourceNotFoundError
+
 from azure.mgmt.datafactory import DataFactoryManagementClient
 import azure.mgmt.datafactory.models as _adf_models
 
@@ -310,3 +312,11 @@ def _reject_if_dropped_fields(raw: dict, model_cls, resource_label: str) -> dict
                 'not "typeProperties.data_flow". Fix the flagged keys and retry — nothing was written to ADF.',
     }
 
+
+
+def _live(get) -> dict | None:
+    """Live definition in wire format from a `client.<kind>.get` call, None if it doesn't exist."""
+    try:
+        return _to_wire_dict(get())
+    except ResourceNotFoundError:
+        return None

@@ -4,8 +4,8 @@ from azure.core.exceptions import ResourceNotFoundError
 from azure.mgmt.datafactory import DataFactoryManagementClient
 from azure.mgmt.datafactory.models import PipelineResource, RunFilterParameters, RunQueryFilter
 
-from mcp_adf.tools._checkpoints import _ensure_baseline, _find_snapshot, _list_snapshots, _navigate, _push_snapshot
-from mcp_adf.tools._shared import _client, _reject_if_dropped_fields, _reject_if_miscased, _to_wire_dict
+from mcp_adf.tools._checkpoints import _ensure_baseline, _record_drift, _find_snapshot, _list_snapshots, _navigate, _push_snapshot
+from mcp_adf.tools._shared import _client, _reject_if_dropped_fields, _reject_if_miscased, _to_wire_dict, _live
 
 
 def list_pipelines(
@@ -654,6 +654,7 @@ def rollback_pipeline_definition(
     target = _find_snapshot("pipeline", factory_name, pipeline_name, state_name)
     if target is None:
         return {"error": "state_not_found", "pipeline_name": pipeline_name, "state_name": state_name}
+    _record_drift("pipeline", factory_name, pipeline_name, _live(lambda: client.pipelines.get(resource_group, factory_name, pipeline_name)))
 
     if target["action"] == "create":
         if not confirm_delete:
@@ -712,6 +713,7 @@ def _pipeline_navigate(
     return _navigate(
         "pipeline", factory_name, pipeline_name, "pipeline_name", direction, reason, confirm_delete,
         delete_fn=lambda: client.pipelines.delete(resource_group, factory_name, pipeline_name),
+        live_fn=lambda: _live(lambda: client.pipelines.get(resource_group, factory_name, pipeline_name)),
         apply_fn=apply,
     )
 

@@ -1,8 +1,8 @@
 from azure.core.exceptions import ResourceNotFoundError
 from azure.mgmt.datafactory.models import LinkedServiceResource
 
-from mcp_adf.tools._checkpoints import _ensure_baseline, _find_snapshot, _list_snapshots, _navigate, _push_snapshot
-from mcp_adf.tools._shared import _client, _reject_if_dropped_fields, _reject_if_miscased, _to_wire_dict
+from mcp_adf.tools._checkpoints import _ensure_baseline, _record_drift, _find_snapshot, _list_snapshots, _navigate, _push_snapshot
+from mcp_adf.tools._shared import _client, _reject_if_dropped_fields, _reject_if_miscased, _to_wire_dict, _live
 
 
 def _masked_secrets(value, path: str = "") -> list[str]:
@@ -222,6 +222,7 @@ def rollback_linked_service_definition(
     target = _find_snapshot("linkedservice", factory_name, service_name, state_name)
     if target is None:
         return {"error": "state_not_found", "service_name": service_name, "state_name": state_name}
+    _record_drift("linkedservice", factory_name, service_name, _live(lambda: client.linked_services.get(resource_group, factory_name, service_name)))
 
     if target["action"] == "create":
         if not confirm_delete:
@@ -272,6 +273,7 @@ def _linked_service_navigate(
     return _navigate(
         "linkedservice", factory_name, service_name, "service_name", direction, reason, confirm_delete,
         delete_fn=lambda: client.linked_services.delete(resource_group, factory_name, service_name),
+        live_fn=lambda: _live(lambda: client.linked_services.get(resource_group, factory_name, service_name)),
         apply_fn=apply,
     )
 

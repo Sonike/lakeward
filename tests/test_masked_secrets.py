@@ -28,6 +28,8 @@ class MaskedSecretTest(unittest.TestCase):
             self.addCleanup(patcher.stop)
             patcher.start()
         self.client = ls._client.return_value
+        # Live linked service as ADF returns it: secrets masked, same as the snapshot.
+        self.client.linked_services.get.return_value.serialize.return_value = {"properties": MASKED}
 
     def test_finds_masked_secret(self):
         self.assertEqual(ls._masked_secrets(MASKED), ["typeProperties.password"])
@@ -48,6 +50,7 @@ class MaskedSecretTest(unittest.TestCase):
     def test_back_to_masked_snapshot_changes_nothing(self):
         cp._push_snapshot("linkedservice", "f1", "sql", definition=MASKED, reason="t", state_name="a")
         cp._push_snapshot("linkedservice", "f1", "sql", definition={"type": "X"}, reason="t", state_name="b")
+        self.client.linked_services.get.return_value.serialize.return_value = {"properties": {"type": "X"}}
         result = ls.back_linked_service_definition(**TARGET, reason="undo")
         self.assertEqual(result["error"], "masked_secret")
         self.client.linked_services.create_or_update.assert_not_called()

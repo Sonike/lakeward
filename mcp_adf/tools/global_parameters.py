@@ -1,7 +1,7 @@
 from azure.core.exceptions import ResourceNotFoundError
 from azure.mgmt.datafactory.models import GlobalParameterResource
 
-from mcp_adf.tools._checkpoints import _ensure_baseline, _find_snapshot, _list_snapshots, _navigate, _push_snapshot
+from mcp_adf.tools._checkpoints import _ensure_baseline, _record_drift, _find_snapshot, _list_snapshots, _navigate, _push_snapshot
 from mcp_adf.tools._shared import _client, _reject_if_dropped_fields, _reject_if_miscased, _to_wire_dict
 
 # ADF only allows ONE Global Parameters resource per factory, and its name must literally
@@ -219,6 +219,7 @@ def rollback_global_parameter_definition(
         return {"error": "state_not_found", "global_parameter_name": global_parameter_name, "state_name": state_name}
 
     properties = _get_all_properties(client, resource_group, factory_name)
+    _record_drift("globalparameter", factory_name, global_parameter_name, properties.get(global_parameter_name))
 
     if target["action"] == "create":
         if not confirm_delete:
@@ -288,6 +289,7 @@ def _global_parameter_navigate(
         direction, reason, confirm_delete,
         delete_fn=delete,
         apply_fn=apply,
+        live_fn=lambda: _get_all_properties(client, resource_group, factory_name).get(global_parameter_name),
     )
 
 

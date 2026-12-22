@@ -153,6 +153,29 @@ def _ensure_baseline(kind: str, factory_name: str, resource_name: str, current_d
             kind, factory_name, resource_name, definition=current_definition, reason=reason,
             change_summary="captured as first-seen state", state_name="initial",
         )
+    else:
+        _record_drift(kind, factory_name, resource_name, current_definition)
+
+
+def _record_drift(kind: str, factory_name: str, resource_name: str, live_definition: dict | None) -> None:
+    """
+    Called before every write. If the live resource no longer matches the checkpoint the
+    cursor points at, someone changed (or deleted) it outside this server, e.g. in ADF
+    Studio or CI. That content is snapshotted first ("outside-edit"), so the write that
+    follows can never erase it without a way back. No history yet: nothing to compare.
+    """
+    entries = _list_snapshots(kind, factory_name, resource_name)
+    if not entries:
+        return
+    cursor = _read_cursor(kind, factory_name, resource_name, entries)
+    current = next((e for e in entries if e["sequence"] == cursor), entries[-1])
+    if _hash_definition(live_definition) == current["hash"]:
+        return
+    _push_snapshot(
+        kind, factory_name, resource_name, definition=live_definition,
+        reason="changed outside this server", change_summary="found changed outside this server before a write",
+        state_name="outside-edit", action="exists" if live_definition is not None else "create",
+    )
 
 
 def _list_snapshots(kind: str, factory_name: str, resource_name: str) -> list[dict]:
@@ -201,14 +224,17 @@ def _navigate(
     kind: str, factory_name: str, resource_name: str, name_key: str,
     direction: str, reason: str, confirm_delete: bool,
     delete_fn: Callable[[], None], apply_fn: Callable[[dict], dict | None],
+    live_fn: Callable[[], dict | None],
 ) -> dict:
     """
     Shared back_*/forward_* engine for all four resource kinds. `delete_fn` deletes the
     live resource (used when the target checkpoint predates its creation); `apply_fn`
     pushes the target's stored definition to the live resource and returns an error dict
-    on failure, None on success. Callers supply these as closures so this stays kind-
+    on failure, None on success; `live_fn` returns the live definition (None if it doesn't
+    exist) so outside edits are snapshotted before the step. Callers supply these as closures so this stays kind-
     agnostic; see _step_snapshot for how the cursor moves without touching the index.
     """
+    _record_drift(kind, factory_name, resource_name, live_fn())
     target = _step_snapshot(kind, factory_name, resource_name, direction)
     if "error" in target:
         return {**target, name_key: resource_name}
