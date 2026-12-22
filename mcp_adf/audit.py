@@ -1,5 +1,6 @@
 import json
 import os
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -7,6 +8,28 @@ from pathlib import Path
 # reinstalls and works from site-packages. Override with ADF_MCP_HOME.
 STATE_DIR = Path(os.environ.get("ADF_MCP_HOME") or Path.home() / ".lakeward" / "adf")
 _LOG_DIR = STATE_DIR / "_logs"
+
+# Keys whose values are secrets in ADF definitions (linked services, credentials) or in
+# tool arguments. Matched case-insensitively against the whole key name.
+_SECRET_KEY = re.compile(
+    r"password|passwd|pwd|secret|token|connectionstring|accountkey|accesskey|apikey|"
+    r"privatekey|sharedaccess|sasuri|servicePrincipalKey|credential",
+    re.IGNORECASE,
+)
+REDACTED = "[REDACTED]"
+
+
+def redact(value):
+    """Copy of `value` with secrets replaced: any key that names a secret, and the value of
+    every ADF SecureString ({"type": "SecureString", "value": ...}). Never logs a secret."""
+    if isinstance(value, dict):
+        if value.get("type") == "SecureString" and "value" in value:
+            return {**value, "value": REDACTED}
+        return {k: REDACTED if _SECRET_KEY.search(str(k)) and v not in (None, "") else redact(v)
+                for k, v in value.items()}
+    if isinstance(value, list):
+        return [redact(v) for v in value]
+    return value
 
 
 def log_call(name: str, arguments: dict, *, mutating: bool, duration_ms: float,
@@ -31,13 +54,13 @@ def log_call(name: str, arguments: dict, *, mutating: bool, duration_ms: float,
         "timestamp": now.isoformat(),
         "tool": name,
         "mutating": mutating,
-        "arguments": arguments,
+        "arguments": redact(arguments),
         "duration_ms": round(duration_ms, 1),
     }
     if error is not None:
         entry["error"] = str(error)
     else:
-        entry["result"] = result
+        entry["result"] = redact(result)
         if blocked:
             entry["blocked"] = True
         if requires_confirmation:
