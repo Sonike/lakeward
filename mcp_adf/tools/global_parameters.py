@@ -270,13 +270,14 @@ def _global_parameter_navigate(
 ) -> dict:
     client = _client(tenant_id, client_id, client_secret, subscription_id)
 
-    def delete() -> None:
+    def delete() -> dict | None:
         properties = _get_all_properties(client, resource_group, factory_name)
         remaining = {k: v for k, v in properties.items() if k != global_parameter_name}
         if remaining:
-            _write_all_properties(client, resource_group, factory_name, remaining)
-        else:
-            client.global_parameters.delete(resource_group, factory_name, _DEFAULT_RESOURCE_NAME)
+            error, _ = _write_all_properties(client, resource_group, factory_name, remaining)
+            return error
+        client.global_parameters.delete(resource_group, factory_name, _DEFAULT_RESOURCE_NAME)
+        return None
 
     def apply(definition: dict) -> dict | None:
         properties = _get_all_properties(client, resource_group, factory_name)

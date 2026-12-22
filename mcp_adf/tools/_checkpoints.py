@@ -223,7 +223,7 @@ def _step_snapshot(kind: str, factory_name: str, resource_name: str, direction: 
 def _navigate(
     kind: str, factory_name: str, resource_name: str, name_key: str,
     direction: str, reason: str, confirm_delete: bool,
-    delete_fn: Callable[[], None], apply_fn: Callable[[dict], dict | None],
+    delete_fn: Callable[[], dict | None], apply_fn: Callable[[dict], dict | None],
     live_fn: Callable[[], dict | None],
 ) -> dict:
     """
@@ -253,7 +253,9 @@ def _navigate(
                     "after they agree."
                 ),
             }
-        delete_fn()
+        error = delete_fn()  # an error dict means nothing was deleted: history must not move
+        if error:
+            return error
         _write_cursor(kind, factory_name, resource_name, target["sequence"])
         return {name_key: resource_name, "moved_to": target["state_name"], "deleted": True, "reason": reason}
 
