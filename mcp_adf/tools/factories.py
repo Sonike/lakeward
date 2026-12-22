@@ -63,10 +63,12 @@ def list_factories(subscription_id: str | None = None, **_) -> dict:
 
 
 @cache
-def _locate(factory_name: str, subscription_id: str | None) -> tuple[str, str] | None:
-    """(subscription_id, resource_group) of a factory; searched across subscriptions if needed."""
+def _locate(factory_name: str, subscription_id: str | None, *, only: bool = False) -> tuple[str, str] | None:
+    """(subscription_id, resource_group) of a factory. Looks in `subscription_id` first, then
+    in every other subscription the login can see, unless `only` is set."""
     subs = [subscription_id] if subscription_id else []
-    for sub in subs + [s for s in _subscriptions() if s not in subs]:
+    others = [] if only else [s for s in _subscriptions() if s not in subs]
+    for sub in subs + others:
         try:
             for f in _factories_in(sub):
                 if f["factory_name"].lower() == factory_name.lower():
@@ -107,13 +109,18 @@ def resolve_target(arguments: dict) -> dict:
         raise TargetError("No factory given. Call list_factories, then pass factory_name.")
     if not _NAME_RULES["factory_name"].fullmatch(factory):
         raise TargetError(f"Invalid factory_name: {factory!r}")
-    sub = arguments.get("subscription_id") or default_subscription()
+    explicit_sub = arguments.get("subscription_id")
+    sub = explicit_sub or default_subscription()
     rg = arguments.get("resource_group")
     if not rg and not arguments.get("factory_name"):
         rg = os.environ.get("ADF_RESOURCE_GROUP")
     if not (sub and rg):
-        found = _locate(factory, sub)
+        # An explicit subscription is searched alone. Otherwise the default one is only where
+        # the search starts: the factory's own subscription wins, so a factory outside the
+        # default subscription is never paired with it.
+        found = _locate(factory, sub, only=bool(explicit_sub))
         if not found:
-            raise TargetError(f"Factory '{factory}' not found in any subscription this login can see. Call list_factories.")
-        sub, rg = sub or found[0], rg or found[1]
+            where = f"subscription {explicit_sub}" if explicit_sub else "any subscription this login can see"
+            raise TargetError(f"Factory '{factory}' not found in {where}. Call list_factories.")
+        sub, rg = explicit_sub or found[0], rg or found[1]
     return _validated({"subscription_id": sub, "resource_group": rg, "factory_name": factory})

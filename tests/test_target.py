@@ -1,0 +1,36 @@
+"""Which subscription and resource group a call goes to."""
+
+import unittest
+from unittest import mock
+
+from mcp_adf.tools import factories
+
+S1 = "00000000-0000-0000-0000-000000000001"
+S2 = "00000000-0000-0000-0000-000000000002"
+FACTORIES = {S1: [{"factory_name": "sales-one", "resource_group": "rg-one"}],
+             S2: [{"factory_name": "sales-two", "resource_group": "rg-two"}]}
+
+
+class TargetTest(unittest.TestCase):
+    def setUp(self):
+        for name, value in (("default_subscription", lambda: S1), ("_subscriptions", lambda: [S1, S2]),
+                            ("_factories_in", lambda sub: FACTORIES[sub])):
+            patcher = mock.patch.object(factories, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def test_factory_in_another_subscription_uses_that_subscription(self):
+        target = factories.resolve_target({"factory_name": "sales-two"})
+        self.assertEqual((target["subscription_id"], target["resource_group"]), (S2, "rg-two"))
+
+    def test_factory_in_default_subscription(self):
+        target = factories.resolve_target({"factory_name": "sales-one"})
+        self.assertEqual((target["subscription_id"], target["resource_group"]), (S1, "rg-one"))
+
+    def test_explicit_subscription_is_searched_alone(self):
+        with self.assertRaisesRegex(factories.TargetError, S1):
+            factories.resolve_target({"factory_name": "sales-two", "subscription_id": S1})
+
+
+if __name__ == "__main__":
+    unittest.main()
