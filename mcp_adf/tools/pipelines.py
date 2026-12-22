@@ -229,6 +229,12 @@ def _resolve_nested_failure(
     }
 
 
+def _to_utc(timestamp: str) -> datetime:
+    """ISO timestamp as UTC: an offset (+05:30, Z) is converted; no offset means UTC."""
+    ts = datetime.fromisoformat(timestamp)
+    return ts.astimezone(timezone.utc) if ts.tzinfo else ts.replace(tzinfo=timezone.utc)
+
+
 def get_activity_run_error(
     pipeline_name: str, factory_name: str, event_timestamp: str,
     subscription_id: str, resource_group: str,
@@ -244,7 +250,7 @@ def get_activity_run_error(
     """
     client = _client(tenant_id, client_id, client_secret, subscription_id)
 
-    ts = datetime.fromisoformat(event_timestamp).replace(tzinfo=timezone.utc)
+    ts = _to_utc(event_timestamp)
     window_start = ts - timedelta(minutes=5)
     window_end = ts + timedelta(minutes=30)
 
