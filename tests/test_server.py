@@ -3,6 +3,7 @@ import importlib
 import os
 import sys
 import unittest
+from pathlib import Path
 from tempfile import mkdtemp
 from unittest import mock
 
@@ -11,6 +12,26 @@ for _k in ("ADF_FACTORY_NAME", "ADF_RESOURCE_GROUP", "AZURE_SUBSCRIPTION_ID", "A
     os.environ.pop(_k, None)
 os.environ["ADF_MCP_HOME"] = mkdtemp()
 _SUB = "00000000-0000-0000-0000-000000000001"
+
+# ADF_MCP_HOME above is too late when another test module imported mcp_adf first (the
+# state folder is fixed at import), so point the log and snapshot folders at a temporary
+# folder for this module: tests never write into the real ~/.lakeward.
+_patches = []
+
+
+def setUpModule():
+    from mcp_adf import audit
+    from mcp_adf.tools import _checkpoints
+    state = Path(os.environ["ADF_MCP_HOME"])
+    _patches.extend([mock.patch.object(audit, "_LOG_DIR", state / "_logs"),
+                     mock.patch.object(_checkpoints, "_SNAPSHOT_DIR", state / "_snapshot")])
+    for p in _patches:
+        p.start()
+
+
+def tearDownModule():
+    for p in _patches:
+        p.stop()
 
 
 def _load_server(read_only: bool = False):

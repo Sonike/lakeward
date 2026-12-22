@@ -17,4 +17,8 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: uv sync --locked
       - run: uv run ruff check .
-      - run: uv run python -W ignore -m unittest discover -s tests -v
+      - name: Tests, which must not write to the home folder
+        run: |
+          export HOME="$(mktemp -d)"
+          .venv/bin/python -W ignore -m unittest discover -s tests -v
+          test ! -e "$HOME/.lakeward" || { echo "tests wrote to ~/.lakeward"; exit 1; }
