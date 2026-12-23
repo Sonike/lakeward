@@ -19,11 +19,17 @@ _SECRET_KEY = re.compile(
 # Secrets inside free text: connection-string parts, SAS signatures, bearer tokens and
 # user:password@ in URLs, e.g. in an error message or a non-secret field.
 _SECRET_TEXT = [
-    (re.compile(r"(?i)\b(password|pwd|accountkey|sharedaccesskey|accesskey|secret|token|sig)=[^;&\s\"']+"),
-     r"\1=[REDACTED]"),
+    # key=value / key: value, any prefix (client_secret, db_password), quoted or not
+    (re.compile(r"""(?i)([\w-]*(?:password|passwd|pwd|accountkey|accesskey|api[_-]?key|secret|token|sig)"""
+                r"""["']?\s*[=:]\s*)("[^"]*"|'[^']*'|[^;&\s"',}]+)"""), r"\1[REDACTED]"),
     (re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]+"), "Bearer [REDACTED]"),
-    (re.compile(r"(?i)(\b[a-z][a-z0-9+.-]*://)[^/\s:@]+:[^/\s@]+@"), r"\1[REDACTED]@"),
+    # everything before the last @ of a URL's authority: user:pass@, :pass@, token@
+    (re.compile(r"""(?i)(\b[a-z][a-z0-9+.-]*://)[^/\s?#"']+@"""), r"\1[REDACTED]@"),
 ]
+# A field that names a secret makes the value next to it secret too, e.g. a global
+# parameter called db_password: {"name": "db_password", "value": ...}.
+_NAME_KEYS = ("name", "global_parameter_name", "parameter_name")
+_VALUE_KEYS = ("value", "defaultValue")
 REDACTED = "[REDACTED]"
 
 
@@ -33,16 +39,22 @@ def _scrub(text: str) -> str:
     return text
 
 
-def redact(value):
-    """Copy of `value` with secrets replaced: any key that names a secret, every field of an
-    ADF SecureString except its type, and secrets embedded in strings. Never logs a secret."""
+def redact(value, _named_secret: bool = False):
+    """Copy of `value` with secrets replaced: any key that names a secret, the value of a
+    field whose name says it is secret, every field of an ADF SecureString except its type,
+    and secrets embedded in strings. Never logs a secret."""
     if isinstance(value, dict):
         if str(value.get("type", "")).lower() == "securestring":
             return {k: (v if k == "type" else REDACTED) for k, v in value.items()}
-        return {k: REDACTED if _SECRET_KEY.search(str(k)) and v not in (None, "") else redact(v)
-                for k, v in value.items()}
+        named = _named_secret or any(
+            isinstance(value.get(n), str) and _SECRET_KEY.search(value[n]) for n in _NAME_KEYS)
+        return {
+            k: REDACTED if v not in (None, "") and (_SECRET_KEY.search(str(k)) or (named and k in _VALUE_KEYS))
+            else redact(v, named)
+            for k, v in value.items()
+        }
     if isinstance(value, list):
-        return [redact(v) for v in value]
+        return [redact(v, _named_secret) for v in value]
     if isinstance(value, str):
         return _scrub(value)
     return value

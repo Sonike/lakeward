@@ -49,6 +49,22 @@ class AuditRedactionTest(unittest.TestCase):
         self.assertNotIn("eyJhbGciOi", text["header"])
         self.assertIn("Encrypt=true", text["message"])  # the rest of the text is kept
 
+    def test_quoted_spaced_and_prefixed_forms(self):
+        for text in ('client_secret=Hunter2', 'db_password = "Hunter2"', "api-key: 'Hunter2'",
+                     '{"token": "Hunter2"}', "AccountKey=Hunter2;EndpointSuffix=core"):
+            self.assertNotIn("Hunter2", audit.redact(text), text)
+
+    def test_url_logins_of_every_shape(self):
+        for url in ("redis://:Hunter2@cache:6379", "https://Hunter2@host/x", "https://user:p@Hunter2@host/x"):
+            self.assertNotIn("Hunter2", audit.redact(url), url)
+        self.assertEqual(audit.redact("https://host/path?a=b"), "https://host/path?a=b")
+
+    def test_value_of_a_secret_named_parameter(self):
+        args = {"global_parameter_name": "db_password", "definition": {"type": "String", "value": "Hunter2"}}
+        self.assertNotIn("Hunter2", str(audit.redact(args)))
+        plain = {"global_parameter_name": "env", "definition": {"type": "String", "value": "prod"}}
+        self.assertEqual(audit.redact(plain), plain)
+
     def test_securestring_keeps_only_its_type(self):
         self.assertEqual(audit.redact({"type": "securestring", "value": "a", "defaultValue": "b"}),
                          {"type": "securestring", "value": audit.REDACTED, "defaultValue": audit.REDACTED})
