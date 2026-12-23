@@ -37,6 +37,32 @@ class AuditRedactionTest(unittest.TestCase):
         self.assertEqual(props["server"], "x.database.windows.net")  # non-secrets kept
         self.assertEqual(entry["arguments"]["reason"], "rotate host")
 
+    def test_secrets_inside_strings_are_scrubbed(self):
+        text = audit.redact({
+            "message": "Login failed: Server=tcp:x;User ID=u;Password=Hunter2;Encrypt=true",
+            "url": "https://acct.blob.core.windows.net/c?sv=2024&sig=AbC%2Fxyz&se=1",
+            "header": "Bearer eyJhbGciOi.payload.sig",
+            "proxy": "https://user:Hunter2@proxy.local:8080",
+        })
+        self.assertNotIn("Hunter2", str(text))
+        self.assertNotIn("AbC", text["url"])
+        self.assertNotIn("eyJhbGciOi", text["header"])
+        self.assertIn("Encrypt=true", text["message"])  # the rest of the text is kept
+
+    def test_securestring_keeps_only_its_type(self):
+        self.assertEqual(audit.redact({"type": "securestring", "value": "a", "defaultValue": "b"}),
+                         {"type": "securestring", "value": audit.REDACTED, "defaultValue": audit.REDACTED})
+
+    def test_errors_are_scrubbed_and_read_results_not_logged(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(audit, "_LOG_DIR", Path(tmp)):
+            audit.log_call("rerun_pipeline", {}, mutating=True, duration_ms=1.0,
+                           error=RuntimeError("AccountKey=Hunter2 rejected"))
+            audit.log_call("get_activity_run_io", {}, mutating=False, duration_ms=1.0,
+                           result={"output": "rows: 42"})
+            lines = next(Path(tmp).rglob("audit.jsonl")).read_text(encoding="utf-8").splitlines()
+        self.assertNotIn("Hunter2", lines[0])
+        self.assertNotIn("result", json.loads(lines[1]))
+
     def test_caller_dict_is_not_changed(self):
         audit.redact(ARGS)
         self.assertEqual(ARGS["definition"]["typeProperties"]["password"]["value"], "Hunter2")

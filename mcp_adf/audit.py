@@ -10,25 +10,41 @@ STATE_DIR = Path(os.environ.get("ADF_MCP_HOME") or Path.home() / ".lakeward" / "
 _LOG_DIR = STATE_DIR / "_logs"
 
 # Keys whose values are secrets in ADF definitions (linked services, credentials) or in
-# tool arguments. Matched case-insensitively against the whole key name.
+# tool arguments. Matched case-insensitively anywhere in the key name.
 _SECRET_KEY = re.compile(
     r"password|passwd|pwd|secret|token|connectionstring|accountkey|accesskey|apikey|"
-    r"privatekey|sharedaccess|sasuri|servicePrincipalKey|credential",
+    r"privatekey|sharedaccess|sasuri|serviceprincipalkey|credential|authorization|signature|cookie",
     re.IGNORECASE,
 )
+# Secrets inside free text: connection-string parts, SAS signatures, bearer tokens and
+# user:password@ in URLs, e.g. in an error message or a non-secret field.
+_SECRET_TEXT = [
+    (re.compile(r"(?i)\b(password|pwd|accountkey|sharedaccesskey|accesskey|secret|token|sig)=[^;&\s\"']+"),
+     r"\1=[REDACTED]"),
+    (re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]+"), "Bearer [REDACTED]"),
+    (re.compile(r"(?i)(\b[a-z][a-z0-9+.-]*://)[^/\s:@]+:[^/\s@]+@"), r"\1[REDACTED]@"),
+]
 REDACTED = "[REDACTED]"
 
 
+def _scrub(text: str) -> str:
+    for pattern, replacement in _SECRET_TEXT:
+        text = pattern.sub(replacement, text)
+    return text
+
+
 def redact(value):
-    """Copy of `value` with secrets replaced: any key that names a secret, and the value of
-    every ADF SecureString ({"type": "SecureString", "value": ...}). Never logs a secret."""
+    """Copy of `value` with secrets replaced: any key that names a secret, every field of an
+    ADF SecureString except its type, and secrets embedded in strings. Never logs a secret."""
     if isinstance(value, dict):
-        if value.get("type") == "SecureString" and "value" in value:
-            return {**value, "value": REDACTED}
+        if str(value.get("type", "")).lower() == "securestring":
+            return {k: (v if k == "type" else REDACTED) for k, v in value.items()}
         return {k: REDACTED if _SECRET_KEY.search(str(k)) and v not in (None, "") else redact(v)
                 for k, v in value.items()}
     if isinstance(value, list):
         return [redact(v) for v in value]
+    if isinstance(value, str):
+        return _scrub(value)
     return value
 
 
@@ -58,9 +74,12 @@ def log_call(name: str, arguments: dict, *, mutating: bool, duration_ms: float,
         "duration_ms": round(duration_ms, 1),
     }
     if error is not None:
-        entry["error"] = str(error)
+        entry["error"] = _scrub(str(error))
     else:
-        entry["result"] = redact(result)
+        # Results of read-only tools (run output, activity input/output, definitions) are
+        # data, not changes: the log records that they were read, not their content.
+        if mutating:
+            entry["result"] = redact(result)
         if blocked:
             entry["blocked"] = True
         if requires_confirmation:
