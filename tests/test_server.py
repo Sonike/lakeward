@@ -8,7 +8,8 @@ from tempfile import mkdtemp
 from unittest import mock
 
 # Open by default: no target or credential configuration at all.
-for _k in ("ADF_FACTORY_NAME", "ADF_RESOURCE_GROUP", "AZURE_SUBSCRIPTION_ID", "ADF_MCP_READ_ONLY"):
+for _k in ("ADF_FACTORY_NAME", "ADF_RESOURCE_GROUP", "AZURE_SUBSCRIPTION_ID", "ADF_MCP_READ_ONLY",
+           "ADF_MCP_ALLOW_WRITES"):
     os.environ.pop(_k, None)
 os.environ["ADF_MCP_HOME"] = mkdtemp()
 _SUB = "00000000-0000-0000-0000-000000000001"
@@ -34,8 +35,9 @@ def tearDownModule():
         p.stop()
 
 
-def _load_server(read_only: bool = False):
+def _load_server(read_only: bool = False, allow_writes: bool = True):
     os.environ["ADF_MCP_READ_ONLY"] = "1" if read_only else ""
+    os.environ["ADF_MCP_ALLOW_WRITES"] = "1" if allow_writes else ""
     sys.modules.pop("mcp_adf.server", None)
     return importlib.import_module("mcp_adf.server")
 
@@ -53,6 +55,19 @@ class ServerTest(unittest.TestCase):
 
     def test_starts_with_no_configuration(self):
         self.assertEqual(len(_load_server()._TOOLS), 67)
+
+    def test_read_only_by_default(self):
+        tools = _load_server(allow_writes=False)._TOOLS
+        self.assertTrue(tools and all(t.annotations.readOnlyHint for t in tools))
+
+    def test_read_only_wins_over_allow_writes(self):
+        tools = _load_server(read_only=True, allow_writes=True)._TOOLS
+        self.assertTrue(all(t.annotations.readOnlyHint for t in tools))
+
+    def test_write_tool_when_writes_are_off_says_how_to_enable(self):
+        server = _load_server(allow_writes=False)
+        with self.assertRaisesRegex(ValueError, "--allow-writes"):
+            asyncio.run(server.call_tool("rerun_pipeline", {"factory_name": "f1"}))
 
     def test_every_resource_tool_accepts_a_target(self):
         from mcp_adf import schemas

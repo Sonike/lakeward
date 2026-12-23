@@ -36,13 +36,13 @@ Requires [uv](https://docs.astral.sh/uv/getting-started/installation/) and your 
   "mcpServers": {
     "adf": {
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/njagan04/lakeward", "lakeward-adf", "--read-only"]
+      "args": ["--from", "git+https://github.com/njagan04/lakeward", "lakeward-adf"]
     }
   }
 }
 ```
 
-Drop `--read-only` when you want the assistant to be able to apply fixes. Each platform's README has its optional settings and full tool reference.
+The server starts **read-only**: the assistant can diagnose but not change anything. Add `"--allow-writes"` to the args when you want it to be able to apply fixes, each one still approved by you, snapshotted and undoable. Each platform's README has its optional settings and full tool reference.
 
 | Client | Where its MCP config lives |
 |---|---|
@@ -55,7 +55,7 @@ Drop `--read-only` when you want the assistant to be able to apply fixes. Each p
 
 ## Roadmap
 
-- [x] Azure Data Factory server: zero-config, read-only mode, one-line install
+- [x] Azure Data Factory server: zero-config, read-only by default, one-line install
 - [ ] Databricks server
 - [ ] Microsoft Fabric, Azure Synapse and dbt servers
 - [ ] PyPI release

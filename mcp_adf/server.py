@@ -27,14 +27,22 @@ server = Server("adf", instructions=_INSTRUCTIONS)
 _TOOL_MAP = adf_tools.TOOL_REGISTRY
 
 
+def _env_flag(name: str) -> bool:
+    return os.environ.get(name, "").lower() in ("1", "true", "yes")
+
+
 def _select_tools(read_only: bool) -> None:
-    """Read-only mode (--read-only or ADF_MCP_READ_ONLY=1) hides and blocks every mutating tool."""
+    """
+    Read-only is the default: write tools are hidden and rejected unless the server is
+    started with --allow-writes or ADF_MCP_ALLOW_WRITES=1. --read-only / ADF_MCP_READ_ONLY=1
+    always wins, so a read-only deployment can't be opened up by one extra variable.
+    """
     global _TOOLS, _ANNOTATIONS
     _TOOLS = [t for t in schemas.TOOLS if t.annotations.readOnlyHint or not read_only]
     _ANNOTATIONS = {t.name: t.annotations for t in _TOOLS}
 
 
-_select_tools(os.environ.get("ADF_MCP_READ_ONLY", "").lower() in ("1", "true", "yes"))
+_select_tools(_env_flag("ADF_MCP_READ_ONLY") or not _env_flag("ADF_MCP_ALLOW_WRITES"))
 
 
 @server.list_tools()
@@ -59,7 +67,12 @@ def _log_call_best_effort(*args, **kwargs) -> None:
 @server.call_tool()
 async def call_tool(name: str, arguments: dict) -> CallToolResult:
     fn = _TOOL_MAP.get(name)
-    if fn is None or name not in _ANNOTATIONS:
+    if fn is not None and name not in _ANNOTATIONS:
+        raise ValueError(
+            f"{name} changes the factory, and write tools are off. Writes are off by default: "
+            "the human must restart the server with --allow-writes (or ADF_MCP_ALLOW_WRITES=1)."
+        )
+    if fn is None:
         raise ValueError(f"Unknown tool: {name}")
     loop = asyncio.get_running_loop()
     mutating = not _ANNOTATIONS[name].readOnlyHint
@@ -119,9 +132,12 @@ def _check_renamed_settings() -> None:
 def main() -> None:
     _check_renamed_settings()
     parser = argparse.ArgumentParser(prog="lakeward-adf", description="Azure Data Factory MCP server (stdio).")
-    parser.add_argument("--read-only", action="store_true", help="expose only read-only tools")
-    if parser.parse_args().read_only:
-        _select_tools(True)
+    parser.add_argument("--allow-writes", action="store_true",
+                        help="expose the tools that change the factory (off by default)")
+    parser.add_argument("--read-only", action="store_true", help="expose only read-only tools (overrides --allow-writes)")
+    args = parser.parse_args()
+    if args.allow_writes or args.read_only:
+        _select_tools(args.read_only or not (args.allow_writes or _env_flag("ADF_MCP_ALLOW_WRITES")))
     asyncio.run(run())
 
 

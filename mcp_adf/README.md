@@ -48,7 +48,7 @@ Claude Code:
 claude mcp add adf -- uvx --from git+https://github.com/njagan04/lakeward lakeward-adf
 ```
 
-Then ask, for example, "List my data factories" or "Why did `daily_sales_load` fail in `my-factory`?". Add `--read-only` to the args to expose only read-only tools. From a local clone, use `"command": "uv", "args": ["run", "--directory", "/path/to/lakeward", "lakeward-adf"]`.
+Then ask, for example, "List my data factories" or "Why did `daily_sales_load` fail in `my-factory`?". The server starts read-only (30 tools that only read); add `--allow-writes` to the args to also expose the tools that change the factory. From a local clone, use `"command": "uv", "args": ["run", "--directory", "/path/to/lakeward", "lakeward-adf"]`.
 
 ## Configuration
 
@@ -60,7 +60,8 @@ Every tool accepts optional `factory_name`, `resource_group` and `subscription_i
 |---|---|
 | `ADF_FACTORY_NAME`, `ADF_RESOURCE_GROUP` | Default factory when a call names none |
 | `AZURE_SUBSCRIPTION_ID` | Default subscription |
-| `--read-only` or `ADF_MCP_READ_ONLY=1` | Expose only the 30 read-only tools and reject all others |
+| `--allow-writes` or `ADF_MCP_ALLOW_WRITES=1` | Also expose the tools that change the factory. Off by default |
+| `--read-only` or `ADF_MCP_READ_ONLY=1` | Force read-only even if writes are allowed elsewhere |
 | `ADF_MCP_HOME` | Directory for the audit log and rollback snapshots. Default `~/.lakeward/adf` |
 
 The old `ADF_TENANT_ID`, `ADF_CLIENT_ID`, `ADF_CLIENT_SECRET` and `ADF_SUBSCRIPTION_ID` variables are no longer read; the server refuses to start while they are set and names the `AZURE_*` variable to use instead.
@@ -73,7 +74,7 @@ The old `ADF_TENANT_ID`, `ADF_CLIENT_ID`, `ADF_CLIENT_SECRET` and `ADF_SUBSCRIPT
 | Your identity only | Credentials come only from your Azure login, never from tool arguments. The assistant can reach exactly what your Azure RBAC allows, and names the target factory in every proposed change. |
 | Snapshots | Before any change, the current definition is stored in `ADF_MCP_HOME`. `back_*`, `forward_*` and `rollback_*` move through that history. |
 | Audit log | One JSON line per tool call, never including credentials. |
-| Read-only mode | `--read-only` or `ADF_MCP_READ_ONLY=1` removes every write tool. |
+| Read-only by default | Write tools are hidden and rejected until the server is started with `--allow-writes`. `--read-only` forces read-only in any case. |
 
 Recommended client settings: always allow read-only tools (`list_*`, `get_*`); ask every time for mutating tools (`create_*`, `update_*`, `rerun_*`, `cancel_*`, `start_*`, `stop_*`, `rollback_*`, `back_*`, `forward_*`).
 
@@ -87,7 +88,7 @@ Grant the identity the server runs as the smallest role that covers what you use
 
 | Use | Smallest role |
 |---|---|
-| Read-only (diagnose, with `--read-only`) | The custom role below, or [Reader](https://learn.microsoft.com/en-us/azure/role-based-access-control/built-in-roles/general#reader) |
+| Read-only (diagnose; the default) | The custom role below, or [Reader](https://learn.microsoft.com/en-us/azure/role-based-access-control/built-in-roles/general#reader) |
 | Full use (apply fixes, rerun, roll back) | [Data Factory Contributor](https://learn.microsoft.com/en-us/azure/role-based-access-control/built-in-roles/analytics#data-factory-contributor) (`Microsoft.DataFactory/factories/*`) |
 
 **What each group of tools needs** (all under `Microsoft.DataFactory/factories/`):
