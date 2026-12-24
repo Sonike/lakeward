@@ -17,7 +17,8 @@ as text, and tell the human they can restart the server with --allow-writes to a
 
 0. PICK THE FACTORY FIRST. This server can reach every factory the user's Azure login can
 access. If the user hasn't named one (and no default is configured), call list_factories
-and ask which factory they mean; then pass factory_name on every call. Before any mutating
+and ask which factory they mean; then pass factory_name on every call. resource_group and
+subscription_id are optional: the server looks them up from the factory. Before any mutating
 call, state the target factory in your proposal so the human approves the right one.
 
 1. BE ECONOMICAL WITH TOOL CALLS. Every call costs time, and every mutating call is a real

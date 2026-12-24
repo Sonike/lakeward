@@ -24,9 +24,9 @@ _RESOURCE_TOOLS = (
 # Every resource tool can target any factory the user's login can reach. All three are
 # optional: the server resolves what's missing (see tools/factories.resolve_target).
 _TARGET = {
-    "factory_name": {"type": "string", "description": "Target factory (from list_factories). Optional if the server has a default."},
-    "resource_group": {"type": "string", "description": "Optional; looked up from factory_name when omitted."},
-    "subscription_id": {"type": "string", "description": "Optional; defaults to the az CLI subscription, else looked up."},
+    "factory_name": {"type": "string", "description": "From list_factories."},
+    "resource_group": {"type": "string"},
+    "subscription_id": {"type": "string"},
 }
 for _tool in _RESOURCE_TOOLS:
     _tool.inputSchema["properties"] = {**_TARGET, **_tool.inputSchema.get("properties", {})}
