@@ -95,6 +95,7 @@ From Python, use `mcp.client.streamable_http.streamablehttp_client(url, headers=
 ## Contributing and security
 
 Issues, discussions and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) covers the development setup and the server contract. To report a vulnerability, see [SECURITY.md](SECURITY.md).
+What changed in each release: [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 

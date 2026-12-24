@@ -1,0 +1,34 @@
+# Changelog
+
+Notable changes to Lakeward, newest first. Versions follow [semantic versioning](https://semver.org/); the format follows [Keep a Changelog](https://keepachangelog.com/).
+
+## [0.1.1] - Unreleased
+
+### Added
+- **HTTP mode** for self-hosting a server for a chatbot or agent: `--transport http` serves MCP at `/mcp` on localhost, every request needs a bearer token, another address needs a TLS proxy in front (`--host`, `--allowed-host`, `--behind-tls-proxy`), and `Host`/`Origin` are checked against DNS rebinding. The audit log records each caller's address.
+- A `lakeward <platform>` command (`lakeward adf`), the form MCP registries use. `lakeward-adf` stays.
+- Listing in the official MCP Registry as `io.github.njagan04/lakeward-adf`, published by the release workflow.
+- One-click install in VS Code.
+
+### Fixed
+- Global parameter writes no longer overwrite a change someone else made after they were read (#14).
+- Starting or stopping a trigger no longer makes its next change record a false outside-edit (#16).
+- `get_pipeline_definition` now shows which pipeline an `ExecutePipeline` activity runs.
+- The Azure SDK's escape-sequence warnings no longer fill the client's server log on first start.
+
+### Changed
+- The README installs from PyPI.
+
+## [0.1.0] - 2026-12-24
+
+First public release: the Azure Data Factory MCP server, 67 tools.
+
+- Diagnose failed pipeline, activity and trigger runs, following nested pipeline chains; read and edit pipelines, datasets, data flows, linked services, triggers and global parameters; rerun and cancel runs.
+- Read-only by default; write tools only with `--allow-writes`.
+- Every change needs a reason, is snapshotted first (including edits made outside the server) and can be undone with `back_*`, `forward_*` and `rollback_*`.
+- Any factory your Azure login can reach, chosen per call, with `list_factories`.
+- Audit log of every call that records actions, not data.
+- Published to PyPI by Trusted Publishing with attestations.
+
+[0.1.1]: https://github.com/njagan04/lakeward/compare/v0.1.0...dev
+[0.1.0]: https://github.com/njagan04/lakeward/releases/tag/v0.1.0
