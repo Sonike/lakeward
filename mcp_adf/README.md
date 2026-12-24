@@ -36,7 +36,7 @@ az login
   "mcpServers": {
     "adf": {
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/njagan04/lakeward", "lakeward-adf"]
+      "args": ["--from", "lakeward", "lakeward-adf"]
     }
   }
 }
@@ -45,7 +45,7 @@ az login
 Claude Code:
 
 ```bash
-claude mcp add adf -- uvx --from git+https://github.com/njagan04/lakeward lakeward-adf
+claude mcp add adf -- uvx --from lakeward lakeward-adf
 ```
 
 Then ask, for example, "List my data factories" or "Why did `daily_sales_load` fail in `my-factory`?". The server starts read-only (30 tools that only read); add `--allow-writes` to the args to also expose the tools that change the factory. From a local clone, use `"command": "uv", "args": ["run", "--directory", "/path/to/lakeward", "lakeward-adf"]`.
