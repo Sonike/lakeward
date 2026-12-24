@@ -75,10 +75,12 @@ def _log_call_best_effort(*args, **kwargs) -> None:
 async def call_tool(name: str, arguments: dict) -> CallToolResult:
     fn = _TOOL_MAP.get(name)
     if fn is not None and name not in _ANNOTATIONS:
-        raise ValueError(
-            f"{name} changes the factory, and write tools are off. Writes are off by default: "
-            "the human must restart the server with --allow-writes (or ADF_MCP_ALLOW_WRITES=1)."
-        )
+        how = ("the server was started read-only (--read-only or ADF_MCP_READ_ONLY=1): the human "
+               "must remove that setting and start it with --allow-writes"
+               if _env_flag("ADF_MCP_READ_ONLY") or "--read-only" in sys.argv
+               else "writes are off by default: the human must restart the server with --allow-writes "
+               "(or ADF_MCP_ALLOW_WRITES=1)")
+        raise ValueError(f"{name} changes the factory, and write tools are off: {how}.")
     if fn is None:
         raise ValueError(f"Unknown tool: {name}")
     loop = asyncio.get_running_loop()

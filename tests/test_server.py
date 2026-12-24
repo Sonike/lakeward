@@ -78,6 +78,11 @@ class ServerTest(unittest.TestCase):
             server.main()
         self.assertEqual(len(server._TOOLS), 67)
 
+    def test_write_tool_blocked_by_read_only_says_to_remove_it(self):
+        server = _load_server(read_only=True)
+        with self.assertRaisesRegex(ValueError, "remove that setting"):
+            asyncio.run(server.call_tool("rerun_pipeline", {"factory_name": "f1"}))
+
     def test_write_tool_when_writes_are_off_says_how_to_enable(self):
         server = _load_server(allow_writes=False)
         with self.assertRaisesRegex(ValueError, "--allow-writes"):
