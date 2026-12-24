@@ -42,7 +42,14 @@ def _select_tools(read_only: bool) -> None:
     _ANNOTATIONS = {t.name: t.annotations for t in _TOOLS}
 
 
-_select_tools(_env_flag("ADF_MCP_READ_ONLY") or not _env_flag("ADF_MCP_ALLOW_WRITES"))
+def _read_only(allow_writes_flag: bool = False, read_only_flag: bool = False) -> bool:
+    """Read-only unless writes are allowed by flag or env; a read-only flag or env always wins."""
+    if read_only_flag or _env_flag("ADF_MCP_READ_ONLY"):
+        return True
+    return not (allow_writes_flag or _env_flag("ADF_MCP_ALLOW_WRITES"))
+
+
+_select_tools(_read_only())
 
 
 @server.list_tools()
@@ -136,8 +143,7 @@ def main() -> None:
                         help="expose the tools that change the factory (off by default)")
     parser.add_argument("--read-only", action="store_true", help="expose only read-only tools (overrides --allow-writes)")
     args = parser.parse_args()
-    if args.allow_writes or args.read_only:
-        _select_tools(args.read_only or not (args.allow_writes or _env_flag("ADF_MCP_ALLOW_WRITES")))
+    _select_tools(_read_only(args.allow_writes, args.read_only))
     asyncio.run(run())
 
 

@@ -64,6 +64,20 @@ class ServerTest(unittest.TestCase):
         tools = _load_server(read_only=True, allow_writes=True)._TOOLS
         self.assertTrue(all(t.annotations.readOnlyHint for t in tools))
 
+    def test_read_only_env_wins_over_allow_writes_flag(self):
+        server = _load_server(read_only=True, allow_writes=False)
+        with mock.patch.object(sys, "argv", ["lakeward-adf", "--allow-writes"]), \
+                mock.patch.object(server, "run", lambda: None), mock.patch.object(server.asyncio, "run"):
+            server.main()
+        self.assertTrue(all(t.annotations.readOnlyHint for t in server._TOOLS))
+
+    def test_allow_writes_flag_opens_writes(self):
+        server = _load_server(allow_writes=False)
+        with mock.patch.object(sys, "argv", ["lakeward-adf", "--allow-writes"]), \
+                mock.patch.object(server, "run", lambda: None), mock.patch.object(server.asyncio, "run"):
+            server.main()
+        self.assertEqual(len(server._TOOLS), 67)
+
     def test_write_tool_when_writes_are_off_says_how_to_enable(self):
         server = _load_server(allow_writes=False)
         with self.assertRaisesRegex(ValueError, "--allow-writes"):
