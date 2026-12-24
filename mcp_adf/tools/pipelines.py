@@ -441,16 +441,10 @@ def get_pipeline_definition(
         return {"name": pipeline_name, "activities": []}
     activities = []
     for a in (pipeline.activities or []):
-        activity_type = getattr(a, "type", None) or getattr(a, "activity_type", "unknown")
-        entry: dict = {"name": a.name, "type": activity_type}
-        if activity_type == "ExecutePipeline":
-            try:
-                props = getattr(a, "type_properties", None)
-                pipeline_ref = getattr(getattr(props, "pipeline", None), "reference_name", None)
-                if pipeline_ref:
-                    entry["references_pipeline"] = pipeline_ref
-            except Exception:
-                pass
+        entry: dict = {"name": a.name, "type": a.type}
+        # The SDK flattens typeProperties.pipeline onto ExecutePipelineActivity.pipeline.
+        if pipeline_ref := getattr(getattr(a, "pipeline", None), "reference_name", None):
+            entry["references_pipeline"] = pipeline_ref
         activities.append(entry)
     return {"name": pipeline.name, "activities": activities}
 
