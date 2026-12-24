@@ -90,6 +90,14 @@ def get_trigger(
     }
 
 
+def _set_state(begin, client, resource_group: str, factory_name: str, trigger_name: str, reason: str) -> dict:
+    """Run begin_start / begin_stop to completion and report the trigger's new state."""
+    begin(resource_group, factory_name, trigger_name).result()
+    trigger = client.triggers.get(resource_group, factory_name, trigger_name)
+    runtime_state = trigger.properties.runtime_state if trigger and trigger.properties else None
+    return {"name": trigger_name, "reason": reason, "runtime_state": runtime_state}
+
+
 def start_trigger(
     trigger_name: str, factory_name: str,
     subscription_id: str, resource_group: str,
@@ -97,11 +105,7 @@ def start_trigger(
 ) -> dict:
     """Starts a stopped/disabled trigger."""
     client = _client(subscription_id)
-    poller = client.triggers.begin_start(resource_group, factory_name, trigger_name)
-    poller.result()
-    trigger = client.triggers.get(resource_group, factory_name, trigger_name)
-    runtime_state = trigger.properties.runtime_state if trigger and trigger.properties else None
-    return {"name": trigger_name, "reason": reason, "runtime_state": runtime_state}
+    return _set_state(client.triggers.begin_start, client, resource_group, factory_name, trigger_name, reason)
 
 
 def stop_trigger(
@@ -114,11 +118,7 @@ def stop_trigger(
     after a fix and needs to be paused before it does more damage.
     """
     client = _client(subscription_id)
-    poller = client.triggers.begin_stop(resource_group, factory_name, trigger_name)
-    poller.result()
-    trigger = client.triggers.get(resource_group, factory_name, trigger_name)
-    runtime_state = trigger.properties.runtime_state if trigger and trigger.properties else None
-    return {"name": trigger_name, "reason": reason, "runtime_state": runtime_state}
+    return _set_state(client.triggers.begin_stop, client, resource_group, factory_name, trigger_name, reason)
 
 
 def list_triggers(

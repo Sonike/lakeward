@@ -43,6 +43,14 @@ class TriggerStateTest(unittest.TestCase):
         names = [e["state_name"] for e in cp._list_snapshots("trigger", "f1", "nightly")]
         self.assertNotIn("outside-edit", names)
 
+    def test_start_and_stop_wait_and_report_the_new_state(self):
+        for tool, begin, state in ((triggers.start_trigger, "begin_start", "Started"),
+                                   (triggers.stop_trigger, "begin_stop", "Stopped")):
+            self.client.triggers.get.return_value = NS(properties=NS(runtime_state=state))
+            result = tool(trigger_name="nightly", factory_name="f1", subscription_id="s", resource_group="rg", reason="r")
+            getattr(self.client.triggers, begin).return_value.result.assert_called()
+            self.assertEqual(result, {"name": "nightly", "reason": "r", "runtime_state": state})
+
     def test_snapshots_never_hold_runtime_state(self):
         self.assertNotIn("runtimeState", triggers._stateless({**DEFINITION, "runtimeState": "Started"}))
         self.assertIsNone(triggers._stateless(None))
