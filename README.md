@@ -1,5 +1,7 @@
 # Lakeward
 
+<!-- mcp-name: io.github.njagan04/lakeward-adf -->
+
 [![CI](https://github.com/njagan04/lakeward/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/njagan04/lakeward/actions/workflows/ci.yml) [![PyPI](https://img.shields.io/pypi/v/lakeward)](https://pypi.org/project/lakeward/) [![Python](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/) [![MCP](https://img.shields.io/badge/MCP-compatible-6E56CF)](https://modelcontextprotocol.io/) [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/njagan04/lakeward/badge)](https://scorecard.dev/viewer/?uri=github.com/njagan04/lakeward)
 
 **Open MCP servers that let AI assistants diagnose, repair and roll back data platform workloads, with a human approving every change.**
