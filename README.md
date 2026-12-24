@@ -53,6 +53,34 @@ The server starts **read-only**: the assistant can diagnose but not change anyth
 | Cline / Roo Code | MCP Servers panel > Configure |
 | VS Code (GitHub Copilot) | `.vscode/mcp.json`, with a top-level `"servers"` key |
 
+## Use it from your own chatbot or agent
+
+**Same machine:** start the server as a process and talk MCP over stdio, with the official `mcp` SDK or any agent framework with MCP support (LangChain, OpenAI Agents SDK, Claude Agent SDK, Semantic Kernel):
+
+```python
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
+
+server = StdioServerParameters(command="uvx", args=["--from", "lakeward", "lakeward-adf"])
+async with stdio_client(server) as (read, write), ClientSession(read, write) as session:
+    await session.initialize()
+    tools = await session.list_tools()        # give these to your model
+    result = await session.call_tool("list_factories", {})
+```
+
+**Self-hosted, over HTTP:** run one server for a team's chatbot. It acts as one identity, its own Azure login (managed identity, service principal or `az login`), for every caller, so every request needs the deployment's token:
+
+```bash
+lakeward-adf --transport http                    # http://127.0.0.1:8765/mcp; token in ~/.lakeward/adf/http-token
+lakeward-adf --transport http --host 0.0.0.0 --behind-tls-proxy --allowed-host mcp.example.com
+```
+
+```bash
+claude mcp add --transport http adf http://127.0.0.1:8765/mcp --header "Authorization: Bearer <token>"
+```
+
+From Python, use `mcp.client.streamable_http.streamablehttp_client(url, headers={"Authorization": f"Bearer {token}"})`. It listens on localhost only; serving another address requires a TLS-terminating proxy in front (`--behind-tls-proxy`). Write tools still need `--allow-writes`.
+
 ## Roadmap
 
 - [x] Azure Data Factory server: zero-config, read-only by default, one-line install
