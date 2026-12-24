@@ -7,6 +7,18 @@ from mcp_adf.tools._checkpoints import _ensure_baseline, _record_drift, _find_sn
 from mcp_adf.tools._shared import _client, _reject_if_dropped_fields, _reject_if_miscased, _to_wire_dict, _live, _all_runs
 
 
+def _stateless(definition: dict | None) -> dict | None:
+    """
+    A trigger definition as snapshots store and compare it: without runtimeState
+    (Started/Stopped). start_trigger and stop_trigger change that state without being an
+    edit, and restoring a definition never starts or stops a trigger, so keeping it would
+    make the next write record a false "outside-edit".
+    """
+    if isinstance(definition, dict):
+        return {k: v for k, v in definition.items() if k != "runtimeState"}
+    return definition
+
+
 def create_trigger(
     trigger_name: str, factory_name: str,
     subscription_id: str, resource_group: str,
@@ -50,7 +62,7 @@ def create_trigger(
 
     saved = _push_snapshot(
         "trigger", factory_name, trigger_name,
-        definition=_to_wire_dict(created), reason=reason, change_summary="trigger created",
+        definition=_stateless(_to_wire_dict(created)), reason=reason, change_summary="trigger created",
         state_name=state_name or "created",
     )
     return {
@@ -207,7 +219,7 @@ def update_trigger_definition(
     """
     client = _client(subscription_id)
     current = client.triggers.get(resource_group, factory_name, trigger_name)
-    _ensure_baseline("trigger", factory_name, trigger_name, _to_wire_dict(current), reason)
+    _ensure_baseline("trigger", factory_name, trigger_name, _stateless(_to_wire_dict(current)), reason)
 
     error = _reject_if_dropped_fields({"properties": definition}, TriggerResource, "trigger")
     if error:
@@ -220,7 +232,7 @@ def update_trigger_definition(
 
     saved = _push_snapshot(
         "trigger", factory_name, trigger_name,
-        definition=_to_wire_dict(updated), reason=reason, change_summary=change_summary,
+        definition=_stateless(_to_wire_dict(updated)), reason=reason, change_summary=change_summary,
         state_name=state_name,
     )
     return {
@@ -263,7 +275,7 @@ def rollback_trigger_definition(
     target = _find_snapshot("trigger", factory_name, trigger_name, state_name)
     if target is None:
         return {"error": "state_not_found", "trigger_name": trigger_name, "state_name": state_name}
-    _record_drift("trigger", factory_name, trigger_name, _live(lambda: client.triggers.get(resource_group, factory_name, trigger_name)))
+    _record_drift("trigger", factory_name, trigger_name, _stateless(_live(lambda: client.triggers.get(resource_group, factory_name, trigger_name))))
 
     if target["action"] == "create":
         if not confirm_delete:
@@ -296,7 +308,7 @@ def rollback_trigger_definition(
     updated = client.triggers.create_or_update(resource_group, factory_name, trigger_name, trigger_resource)
     _push_snapshot(
         "trigger", factory_name, trigger_name,
-        definition=_to_wire_dict(updated), reason=reason, change_summary=f"rolled back to '{target['state_name']}'",
+        definition=_stateless(_to_wire_dict(updated)), reason=reason, change_summary=f"rolled back to '{target['state_name']}'",
         state_name=target["state_name"],
     )
     return {"trigger_name": trigger_name, "rolled_back_to": target["state_name"], "reason": reason}
@@ -322,7 +334,7 @@ def _trigger_navigate(
     return _navigate(
         "trigger", factory_name, trigger_name, "trigger_name", direction, reason, confirm_delete,
         delete_fn=lambda: client.triggers.delete(resource_group, factory_name, trigger_name),
-        live_fn=lambda: _live(lambda: client.triggers.get(resource_group, factory_name, trigger_name)),
+        live_fn=lambda: _stateless(_live(lambda: client.triggers.get(resource_group, factory_name, trigger_name))),
         apply_fn=apply,
     )
 
