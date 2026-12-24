@@ -6,9 +6,9 @@ import urllib.request
 from pathlib import Path
 
 from azure.core.exceptions import HttpResponseError
-from azure.mgmt.datafactory import DataFactoryManagementClient
 
 from mcp_adf.auth import get_credential
+from mcp_adf.tools._shared import _client
 
 _ARM = "https://management.azure.com"
 
@@ -38,7 +38,7 @@ def default_subscription() -> str | None:
 
 
 def _factories_in(subscription_id: str) -> list[dict]:
-    client = DataFactoryManagementClient(get_credential(), subscription_id)
+    client = _client(subscription_id)
     return [
         {
             "factory_name": f.name,

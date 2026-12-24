@@ -50,5 +50,16 @@ class TargetTest(unittest.TestCase):
             factories.resolve_target({"factory_name": "sales-two", "subscription_id": S1})
 
 
+class ClientReuseTest(unittest.TestCase):
+    def test_one_client_per_subscription(self):
+        from mcp_adf.tools import _shared
+        _shared._client.cache_clear()
+        with mock.patch.object(_shared, "DataFactoryManagementClient", side_effect=lambda cred, sub: object()), \
+                mock.patch.object(_shared, "get_credential"):
+            self.assertIs(_shared._client(S1), _shared._client(S1))
+            self.assertIsNot(_shared._client(S1), _shared._client(S2))
+        _shared._client.cache_clear()
+
+
 if __name__ == "__main__":
     unittest.main()

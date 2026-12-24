@@ -1,5 +1,6 @@
 import copy
 import re
+from functools import cache
 
 from azure.core.exceptions import ResourceNotFoundError
 
@@ -10,8 +11,11 @@ from azure.mgmt.datafactory.models import RunQueryOrderBy
 from mcp_adf.auth import get_credential
 
 
+@cache
 def _client(subscription_id: str) -> DataFactoryManagementClient:
-    """Data Factory client for one subscription, authenticated with the ambient Azure login."""
+    """Data Factory client for one subscription, authenticated with the ambient Azure login.
+    One per subscription for the life of the server, so calls reuse its HTTP connections
+    instead of opening a new one each time (Azure SDK clients are thread-safe)."""
     return DataFactoryManagementClient(get_credential(), subscription_id)
 
 
