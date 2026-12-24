@@ -18,6 +18,7 @@ Repository = "https://github.com/njagan04/lakeward"
 
 # One command per platform, so users link only the servers they need.
 [project.scripts]
+lakeward = "mcp_adf.cli:main"
 lakeward-adf = "mcp_adf.server:main"
 
 [dependency-groups]
