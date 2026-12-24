@@ -35,6 +35,16 @@ class TargetTest(unittest.TestCase):
         self.addCleanup(FACTORIES[S2].pop)
         self.assertEqual(factories.resolve_target({"factory_name": "sales-new"})["resource_group"], "rg-new")
 
+    def test_resource_group_without_subscription_finds_the_subscription(self):
+        target = factories.resolve_target({"factory_name": "sales-two", "resource_group": "rg-two"})
+        self.assertEqual((target["subscription_id"], target["resource_group"]), (S2, "rg-two"))
+
+    def test_explicit_subscription_and_group_need_no_lookup(self):
+        with mock.patch.object(factories, "_locate", side_effect=AssertionError("no lookup")):
+            target = factories.resolve_target({"factory_name": "sales-two", "subscription_id": S2,
+                                               "resource_group": "rg-two"})
+        self.assertEqual(target["subscription_id"], S2)
+
     def test_explicit_subscription_is_searched_alone(self):
         with self.assertRaisesRegex(factories.TargetError, S1):
             factories.resolve_target({"factory_name": "sales-two", "subscription_id": S1})

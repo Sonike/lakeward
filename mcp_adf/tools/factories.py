@@ -3,7 +3,6 @@ import json
 import os
 import re
 import urllib.request
-
 from pathlib import Path
 
 from azure.core.exceptions import HttpResponseError
@@ -123,10 +122,11 @@ def resolve_target(arguments: dict) -> dict:
     rg = arguments.get("resource_group")
     if not rg and not arguments.get("factory_name"):
         rg = os.environ.get("ADF_RESOURCE_GROUP")
-    if not (sub and rg):
-        # An explicit subscription is searched alone. Otherwise the default one is only where
-        # the search starts: the factory's own subscription wins, so a factory outside the
-        # default subscription is never paired with it.
+    if not (explicit_sub and rg):
+        # Only a subscription the call names is trusted as is. A default one (env or az CLI)
+        # is just where the search starts, even when the call names the resource group: the
+        # factory's own subscription wins. An explicit subscription is searched alone. Found
+        # factories are remembered, so this costs ARM calls only the first time.
         found = _locate(factory, sub, only=bool(explicit_sub))
         if not found:
             where = f"subscription {explicit_sub}" if explicit_sub else "any subscription this login can see"
