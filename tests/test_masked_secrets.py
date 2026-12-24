@@ -15,8 +15,7 @@ MASKED = {
         "password": {"type": "SecureString", "value": "**********"},
     },
 }
-TARGET = dict(service_name="sql", factory_name="f1", subscription_id="s", resource_group="rg",
-              tenant_id=None, client_id=None, client_secret=None)
+TARGET = dict(service_name="sql", factory_name="f1", subscription_id="s", resource_group="rg")
 
 
 class MaskedSecretTest(unittest.TestCase):

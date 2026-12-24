@@ -65,8 +65,7 @@ def log_call(name: str, arguments: dict, *, mutating: bool, duration_ms: float,
              blocked: bool = False, requires_confirmation: bool = False) -> None:
     """Appends one audit entry to logs/<YYYY-MM-DD>/audit.jsonl.
 
-    `arguments` must be the caller-supplied args only (never the merged dict that
-    includes `_CREDS`) so credentials never reach disk.
+    `arguments` are the caller-supplied args; secrets in them are redacted before writing.
 
     `blocked`/`requires_confirmation` distinguish a tool call that returned an
     {"error": ...} or {"requires_confirmation": ...} dict (no raised exception, but

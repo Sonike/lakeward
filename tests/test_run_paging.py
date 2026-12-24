@@ -40,8 +40,7 @@ class RunPagingTest(unittest.TestCase):
         client.trigger_runs.query_by_factory.side_effect = lambda rg, f, p: query(p)
         with mock.patch.object(triggers, "_client", return_value=client):
             result = triggers.get_trigger_run_history(
-                trigger_name="nightly", factory_name="f", subscription_id="s", resource_group="rg",
-                tenant_id=None, client_id=None, client_secret=None)
+                trigger_name="nightly", factory_name="f", subscription_id="s", resource_group="rg")
         self.assertEqual(len(result["runs"]), 2)
         sent = client.trigger_runs.query_by_factory.call_args.args[2]
         self.assertEqual(sent.filters[0].operand, "TriggerName")

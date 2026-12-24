@@ -14,9 +14,8 @@ from mcp_adf import audit, schemas
 from mcp_adf import tools as adf_tools
 from mcp_adf.tools.factories import TargetError, resolve_target
 
-# Auth is the ambient Azure login (auth.get_credential). Credentials are never taken from
-# tool arguments: these keys always override whatever a caller sends.
-_NO_CREDS = {"tenant_id": None, "client_id": None, "client_secret": None}
+# Auth is the ambient Azure login (auth.get_credential). No tool takes credentials, so a
+# caller can't pass any: an unknown argument is rejected before the tool runs.
 
 # Workflow guidance (diagnose -> propose -> execute -> verify -> undo), sent to the client
 # on connect so every user gets it without pasting project instructions.
@@ -40,6 +39,9 @@ def _select_tools(read_only: bool) -> None:
     global _TOOLS, _ANNOTATIONS
     _TOOLS = [t for t in schemas.TOOLS if t.annotations.readOnlyHint or not read_only]
     _ANNOTATIONS = {t.name: t.annotations for t in _TOOLS}
+
+
+_ANNOTATED_TOOLS = {t.name: t for t in schemas.TOOLS}
 
 
 def _read_only(allow_writes_flag: bool = False, read_only_flag: bool = False) -> bool:
@@ -87,13 +89,18 @@ async def call_tool(name: str, arguments: dict) -> CallToolResult:
     mutating = not _ANNOTATIONS[name].readOnlyHint
 
     def invoke() -> dict:
+        # Only the arguments a tool declares are accepted, so nothing else (credentials, or
+        # parameters a tool doesn't expose) can ever reach the code behind it.
+        allowed = _ANNOTATED_TOOLS[name].inputSchema.get("properties", {})
+        if unknown := sorted(set(arguments) - set(allowed)):
+            return {"error": f"Unknown argument(s) for {name}: {', '.join(unknown)}"}
         if name == "list_factories":
             return fn(subscription_id=arguments.get("subscription_id"))
         try:
             target = resolve_target(arguments)
         except TargetError as exc:
             return {"error": str(exc)}
-        return fn(**{**arguments, **target, **_NO_CREDS})
+        return fn(**{**arguments, **target})
 
     start = time.monotonic()
     try:

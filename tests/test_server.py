@@ -109,12 +109,19 @@ class ServerTest(unittest.TestCase):
         self.assertTrue(result.isError)
         self.assertIn("list_factories", result.content[0].text)
 
-    def test_target_from_arguments_and_credentials_never_from_callers(self):
+    def test_target_from_arguments(self):
         seen = {}
-        args = {"factory_name": "f1x", "resource_group": "rg1", "subscription_id": _SUB, "tenant_id": "evil"}
+        args = {"factory_name": "f1x", "resource_group": "rg1", "subscription_id": _SUB}
         _call(_load_server(), "list_pipelines", args, lambda **kw: seen.update(kw) or {})
         self.assertEqual((seen["factory_name"], seen["resource_group"], seen["subscription_id"]), ("f1x", "rg1", _SUB))
-        self.assertIsNone(seen["tenant_id"])
+
+    def test_credentials_and_unknown_arguments_are_rejected(self):
+        called = []
+        args = {"factory_name": "f1x", "resource_group": "rg1", "subscription_id": _SUB, "tenant_id": "evil"}
+        result = _call(_load_server(), "list_pipelines", args, lambda **kw: called.append(kw) or {})
+        self.assertTrue(result.isError)
+        self.assertIn("tenant_id", result.content[0].text)
+        self.assertEqual(called, [])
 
     def test_resource_group_is_looked_up_from_the_factory(self):
         from mcp_adf.tools import factories

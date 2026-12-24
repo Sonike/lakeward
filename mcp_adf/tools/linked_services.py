@@ -45,7 +45,6 @@ def _to_resource(definition: dict) -> tuple[LinkedServiceResource | None, dict |
 def create_linked_service(
     service_name: str, factory_name: str,
     subscription_id: str, resource_group: str,
-    tenant_id: str, client_id: str, client_secret: str,
     definition: dict,
     reason: str,
     state_name: str | None = None,
@@ -60,7 +59,7 @@ def create_linked_service(
     the start, same as any updated linked service. `definition` should be the same flat
     shape get_linked_service_definition_raw/update_linked_service_definition use.
     """
-    client = _client(tenant_id, client_id, client_secret, subscription_id)
+    client = _client(subscription_id)
 
     try:
         client.linked_services.get(resource_group, factory_name, service_name)
@@ -96,7 +95,6 @@ def create_linked_service(
 def get_linked_service(
     service_name: str, factory_name: str,
     subscription_id: str, resource_group: str,
-    tenant_id: str, client_id: str, client_secret: str,
 ) -> dict:
     """
     Evidence loop — name and type only (e.g. "AzureSqlDatabase"). Does NOT include the
@@ -105,7 +103,7 @@ def get_linked_service(
     the real connection details (needed for `network`/`config` diagnosis), or to get an
     editable structure for update_linked_service_definition.
     """
-    client = _client(tenant_id, client_id, client_secret, subscription_id)
+    client = _client(subscription_id)
     svc = client.linked_services.get(resource_group, factory_name, service_name)
     if svc is None:
         return {"name": service_name, "type": "unknown"}
@@ -115,14 +113,13 @@ def get_linked_service(
 def list_linked_services(
     factory_name: str,
     subscription_id: str, resource_group: str,
-    tenant_id: str, client_id: str, client_secret: str,
 ) -> dict:
     """
     Factory-wide linked-service sweep, vs. get_linked_service's single lookup. Useful when
     the failing linked service isn't known by name up front (e.g. a `network` or
     `credential_expired` error only names a dataset or activity, not the linked service).
     """
-    client = _client(tenant_id, client_id, client_secret, subscription_id)
+    client = _client(subscription_id)
     services = client.linked_services.list_by_factory(resource_group, factory_name)
     return {
         "linked_services": [
@@ -135,7 +132,6 @@ def list_linked_services(
 def get_linked_service_definition_raw(
     service_name: str, factory_name: str,
     subscription_id: str, resource_group: str,
-    tenant_id: str, client_id: str, client_secret: str,
 ) -> dict:
     """
     Full linked-service definition — the actual configured host/port/connection string
@@ -144,7 +140,7 @@ def get_linked_service_definition_raw(
     failures to see the real configured server address, and as the editable structure to
     feed back into update_linked_service_definition (with edits applied) to apply a fix.
     """
-    client = _client(tenant_id, client_id, client_secret, subscription_id)
+    client = _client(subscription_id)
     svc = client.linked_services.get(resource_group, factory_name, service_name)
     return _to_wire_dict(svc)
 
@@ -152,7 +148,6 @@ def get_linked_service_definition_raw(
 def update_linked_service_definition(
     service_name: str, factory_name: str,
     subscription_id: str, resource_group: str,
-    tenant_id: str, client_id: str, client_secret: str,
     definition: dict,
     reason: str,
     change_summary: str,
@@ -169,7 +164,7 @@ def update_linked_service_definition(
     linked_service_resource, error = _to_resource(definition)
     if error:
         return error
-    client = _client(tenant_id, client_id, client_secret, subscription_id)
+    client = _client(subscription_id)
     current = client.linked_services.get(resource_group, factory_name, service_name)
     _ensure_baseline("linkedservice", factory_name, service_name, _to_wire_dict(current), reason)
 
@@ -193,7 +188,6 @@ def update_linked_service_definition(
 def list_linked_service_snapshots(
     service_name: str, factory_name: str,
     subscription_id: str, resource_group: str,
-    tenant_id: str, client_id: str, client_secret: str,
 ) -> dict:
     """Lists every named checkpoint saved for this linked service, oldest first."""
     return {"service_name": service_name, "states": _list_snapshots("linkedservice", factory_name, service_name)}
@@ -202,7 +196,6 @@ def list_linked_service_snapshots(
 def rollback_linked_service_definition(
     service_name: str, factory_name: str,
     subscription_id: str, resource_group: str,
-    tenant_id: str, client_id: str, client_secret: str,
     reason: str,
     state_name: str,
     confirm_delete: bool = False,
@@ -217,7 +210,7 @@ def rollback_linked_service_definition(
     DELETING it — this returns {"requires_confirmation": true} instead of deleting; call
     again with confirm_delete=true only after the human has agreed to that.
     """
-    client = _client(tenant_id, client_id, client_secret, subscription_id)
+    client = _client(subscription_id)
 
     target = _find_snapshot("linkedservice", factory_name, service_name, state_name)
     if target is None:
@@ -259,9 +252,9 @@ def rollback_linked_service_definition(
 
 def _linked_service_navigate(
     service_name: str, factory_name: str, subscription_id: str, resource_group: str,
-    tenant_id: str, client_id: str, client_secret: str, reason: str, direction: str, confirm_delete: bool,
+    reason: str, direction: str, confirm_delete: bool,
 ) -> dict:
-    client = _client(tenant_id, client_id, client_secret, subscription_id)
+    client = _client(subscription_id)
 
     def apply(definition: dict) -> dict | None:
         linked_service_resource, error = _to_resource(definition)
@@ -281,28 +274,26 @@ def _linked_service_navigate(
 def back_linked_service_definition(
     service_name: str, factory_name: str,
     subscription_id: str, resource_group: str,
-    tenant_id: str, client_id: str, client_secret: str,
     reason: str,
     confirm_delete: bool = False,
 ) -> dict:
     """Steps one checkpoint back through this linked service's history — see back_pipeline_definition."""
     return _linked_service_navigate(
         service_name, factory_name, subscription_id, resource_group,
-        tenant_id, client_id, client_secret, reason, "back", confirm_delete,
+        reason, "back", confirm_delete,
     )
 
 
 def forward_linked_service_definition(
     service_name: str, factory_name: str,
     subscription_id: str, resource_group: str,
-    tenant_id: str, client_id: str, client_secret: str,
     reason: str,
     confirm_delete: bool = False,
 ) -> dict:
     """Steps one checkpoint forward through this linked service's history — see forward_pipeline_definition."""
     return _linked_service_navigate(
         service_name, factory_name, subscription_id, resource_group,
-        tenant_id, client_id, client_secret, reason, "forward", confirm_delete,
+        reason, "forward", confirm_delete,
     )
 
 

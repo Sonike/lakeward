@@ -10,9 +10,8 @@ from azure.mgmt.datafactory.models import RunQueryOrderBy
 from mcp_adf.auth import get_credential
 
 
-def _client(tenant_id, client_id, client_secret, subscription_id: str) -> DataFactoryManagementClient:
-    # tenant_id/client_id/client_secret are always None now (kept so the 66 tool
-    # signatures stay unchanged); auth comes from the ambient Azure login.
+def _client(subscription_id: str) -> DataFactoryManagementClient:
+    """Data Factory client for one subscription, authenticated with the ambient Azure login."""
     return DataFactoryManagementClient(get_credential(), subscription_id)
 
 

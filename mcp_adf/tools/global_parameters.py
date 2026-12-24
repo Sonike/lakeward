@@ -47,7 +47,6 @@ def _write_all_properties(client, resource_group: str, factory_name: str, proper
 def list_global_parameters(
     factory_name: str,
     subscription_id: str, resource_group: str,
-    tenant_id: str, client_id: str, client_secret: str,
 ) -> dict:
     """
     Factory-wide global parameter sweep — name, type, and value for each. These are the
@@ -56,7 +55,7 @@ def list_global_parameters(
     global parameters defined at all (there is no separate resource to create until the
     first one is added — see create_global_parameter).
     """
-    client = _client(tenant_id, client_id, client_secret, subscription_id)
+    client = _client(subscription_id)
     properties = _get_all_properties(client, resource_group, factory_name)
     return {
         "global_parameters": [
@@ -69,14 +68,13 @@ def list_global_parameters(
 def get_global_parameter_definition_raw(
     global_parameter_name: str, factory_name: str,
     subscription_id: str, resource_group: str,
-    tenant_id: str, client_id: str, client_secret: str,
 ) -> dict:
     """
     Full global parameter definition ({"type": ..., "value": ...}). Feed the returned dict
     back into update_global_parameter_definition (with edits applied) to apply a fix — e.g.
     a stale connection string or environment flag baked in as a global.
     """
-    client = _client(tenant_id, client_id, client_secret, subscription_id)
+    client = _client(subscription_id)
     properties = _get_all_properties(client, resource_group, factory_name)
     if global_parameter_name not in properties:
         return {"error": "global_parameter_not_found", "global_parameter_name": global_parameter_name}
@@ -86,7 +84,6 @@ def get_global_parameter_definition_raw(
 def create_global_parameter(
     global_parameter_name: str, factory_name: str,
     subscription_id: str, resource_group: str,
-    tenant_id: str, client_id: str, client_secret: str,
     definition: dict,
     reason: str,
     state_name: str | None = None,
@@ -102,7 +99,7 @@ def create_global_parameter(
     this reads the factory's whole set of global parameters, adds this one, and writes
     the full set back — ADF has no notion of creating a single parameter in isolation.
     """
-    client = _client(tenant_id, client_id, client_secret, subscription_id)
+    client = _client(subscription_id)
     properties = _get_all_properties(client, resource_group, factory_name)
 
     if global_parameter_name in properties:
@@ -137,7 +134,6 @@ def create_global_parameter(
 def update_global_parameter_definition(
     global_parameter_name: str, factory_name: str,
     subscription_id: str, resource_group: str,
-    tenant_id: str, client_id: str, client_secret: str,
     definition: dict,
     reason: str,
     change_summary: str,
@@ -152,7 +148,7 @@ def update_global_parameter_definition(
     should be get_global_parameter_definition_raw's output ({"type": ..., "value": ...})
     with edits applied.
     """
-    client = _client(tenant_id, client_id, client_secret, subscription_id)
+    client = _client(subscription_id)
     properties = _get_all_properties(client, resource_group, factory_name)
 
     if global_parameter_name not in properties:
@@ -184,7 +180,6 @@ def update_global_parameter_definition(
 def list_global_parameter_snapshots(
     global_parameter_name: str, factory_name: str,
     subscription_id: str, resource_group: str,
-    tenant_id: str, client_id: str, client_secret: str,
 ) -> dict:
     """Lists every named checkpoint saved for this global parameter, oldest first."""
     return {
@@ -196,7 +191,6 @@ def list_global_parameter_snapshots(
 def rollback_global_parameter_definition(
     global_parameter_name: str, factory_name: str,
     subscription_id: str, resource_group: str,
-    tenant_id: str, client_id: str, client_secret: str,
     reason: str,
     state_name: str,
     confirm_delete: bool = False,
@@ -212,7 +206,7 @@ def rollback_global_parameter_definition(
     {"requires_confirmation": true} instead of removing it; call again with
     confirm_delete=true only after the human has agreed to that.
     """
-    client = _client(tenant_id, client_id, client_secret, subscription_id)
+    client = _client(subscription_id)
 
     target = _find_snapshot("globalparameter", factory_name, global_parameter_name, state_name)
     if target is None:
@@ -266,9 +260,9 @@ def rollback_global_parameter_definition(
 
 def _global_parameter_navigate(
     global_parameter_name: str, factory_name: str, subscription_id: str, resource_group: str,
-    tenant_id: str, client_id: str, client_secret: str, reason: str, direction: str, confirm_delete: bool,
+    reason: str, direction: str, confirm_delete: bool,
 ) -> dict:
-    client = _client(tenant_id, client_id, client_secret, subscription_id)
+    client = _client(subscription_id)
 
     def delete() -> dict | None:
         properties = _get_all_properties(client, resource_group, factory_name)
@@ -297,26 +291,24 @@ def _global_parameter_navigate(
 def back_global_parameter_definition(
     global_parameter_name: str, factory_name: str,
     subscription_id: str, resource_group: str,
-    tenant_id: str, client_id: str, client_secret: str,
     reason: str,
     confirm_delete: bool = False,
 ) -> dict:
     """Steps one checkpoint back through this global parameter's history — see back_pipeline_definition."""
     return _global_parameter_navigate(
         global_parameter_name, factory_name, subscription_id, resource_group,
-        tenant_id, client_id, client_secret, reason, "back", confirm_delete,
+        reason, "back", confirm_delete,
     )
 
 
 def forward_global_parameter_definition(
     global_parameter_name: str, factory_name: str,
     subscription_id: str, resource_group: str,
-    tenant_id: str, client_id: str, client_secret: str,
     reason: str,
     confirm_delete: bool = False,
 ) -> dict:
     """Steps one checkpoint forward through this global parameter's history — see forward_pipeline_definition."""
     return _global_parameter_navigate(
         global_parameter_name, factory_name, subscription_id, resource_group,
-        tenant_id, client_id, client_secret, reason, "forward", confirm_delete,
+        reason, "forward", confirm_delete,
     )
