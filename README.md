@@ -31,6 +31,8 @@ Every server follows the same [server contract](CONTRIBUTING.md#the-server-contr
 
 ## Quick start
 
+[![Install in VS Code](https://img.shields.io/badge/VS_Code-Install_Lakeward_ADF-0098FF?logo=visualstudiocode&logoColor=white)](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522lakeward-adf%2522%252C%2522type%2522%253A%2522stdio%2522%252C%2522command%2522%253A%2522uvx%2522%252C%2522args%2522%253A%255B%2522--from%2522%252C%2522lakeward%2522%252C%2522lakeward-adf%2522%255D%257D) (one click; read-only until you add `--allow-writes` to its args)
+
 Requires [uv](https://docs.astral.sh/uv/getting-started/installation/) and your platform's normal login (for Azure Data Factory: `az login`). Add the server to your MCP client's config:
 
 ```json
