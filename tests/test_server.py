@@ -118,7 +118,7 @@ class ServerTest(unittest.TestCase):
 
     def test_resource_group_is_looked_up_from_the_factory(self):
         from mcp_adf.tools import factories
-        factories._locate.cache_clear()
+        factories._FOUND.clear()
         fake = [{"factory_name": "F1X", "resource_group": "rg-found", "subscription_id": _SUB, "location": "x"}]
         with mock.patch.object(factories, "_factories_in", return_value=fake), \
              mock.patch.object(factories, "_subscriptions", return_value=[_SUB]), \

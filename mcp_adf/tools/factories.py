@@ -3,7 +3,7 @@ import json
 import os
 import re
 import urllib.request
-from functools import cache
+
 from pathlib import Path
 
 from azure.core.exceptions import HttpResponseError
@@ -62,17 +62,26 @@ def list_factories(subscription_id: str | None = None, **_) -> dict:
     return {"factories": factories, **({"skipped_subscriptions": skipped} if skipped else {})}
 
 
-@cache
+# Factories already found: (name, subscription searched first, only) -> (subscription, resource
+# group). Only hits are kept, so a factory created later, or one hidden by a brief ARM error,
+# is found on the next call instead of staying "not found" until a restart.
+_FOUND: dict[tuple[str, str | None, bool], tuple[str, str]] = {}
+
+
 def _locate(factory_name: str, subscription_id: str | None, *, only: bool = False) -> tuple[str, str] | None:
     """(subscription_id, resource_group) of a factory. Looks in `subscription_id` first, then
     in every other subscription the login can see, unless `only` is set."""
+    key = (factory_name.lower(), subscription_id, only)
+    if key in _FOUND:
+        return _FOUND[key]
     subs = [subscription_id] if subscription_id else []
     others = [] if only else [s for s in _subscriptions() if s not in subs]
     for sub in subs + others:
         try:
             for f in _factories_in(sub):
                 if f["factory_name"].lower() == factory_name.lower():
-                    return sub, f["resource_group"]
+                    _FOUND[key] = (sub, f["resource_group"])
+                    return _FOUND[key]
         except HttpResponseError:
             continue
     return None

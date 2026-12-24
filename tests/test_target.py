@@ -13,6 +13,7 @@ FACTORIES = {S1: [{"factory_name": "sales-one", "resource_group": "rg-one"}],
 
 class TargetTest(unittest.TestCase):
     def setUp(self):
+        factories._FOUND.clear()
         for name, value in (("default_subscription", lambda: S1), ("_subscriptions", lambda: [S1, S2]),
                             ("_factories_in", lambda sub: FACTORIES[sub])):
             patcher = mock.patch.object(factories, name, value)
@@ -26,6 +27,13 @@ class TargetTest(unittest.TestCase):
     def test_factory_in_default_subscription(self):
         target = factories.resolve_target({"factory_name": "sales-one"})
         self.assertEqual((target["subscription_id"], target["resource_group"]), (S1, "rg-one"))
+
+    def test_factory_created_after_a_miss_is_found(self):
+        with self.assertRaises(factories.TargetError):
+            factories.resolve_target({"factory_name": "sales-new"})
+        FACTORIES[S2].append({"factory_name": "sales-new", "resource_group": "rg-new"})
+        self.addCleanup(FACTORIES[S2].pop)
+        self.assertEqual(factories.resolve_target({"factory_name": "sales-new"})["resource_group"], "rg-new")
 
     def test_explicit_subscription_is_searched_alone(self):
         with self.assertRaisesRegex(factories.TargetError, S1):
