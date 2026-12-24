@@ -2,11 +2,14 @@
 Streamable HTTP transport, for self-hosting the server for a chatbot or agent.
 
 The server acts as one identity (its own Azure login) for every caller, so every request
-must carry the deployment's bearer token. Listens on localhost only.
+must carry the deployment's bearer token. Listens on localhost unless told otherwise, and
+then only behind a TLS-terminating proxy. Host and Origin are checked against an allow-list,
+so a web page can't reach a local server through the browser (DNS rebinding).
 """
 
 import contextlib
 import hmac
+import ipaddress
 import os
 import secrets
 import sys
@@ -14,6 +17,7 @@ from pathlib import Path
 
 from mcp.server import Server
 from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
+from mcp.server.transport_security import TransportSecuritySettings
 from starlette.applications import Starlette
 from starlette.responses import JSONResponse
 from starlette.routing import Route
@@ -96,9 +100,27 @@ class _Endpoint:
         await self.manager.handle_request(scope, receive, send)
 
 
-def build_app(server: Server, token: str, **manager_options):
-    """ASGI app serving MCP at /mcp behind the bearer token."""
-    manager = StreamableHTTPSessionManager(app=server, **manager_options)
+def is_loopback(host: str) -> bool:
+    if host == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def security_settings(port: int, extra_hosts: list[str] = ()) -> TransportSecuritySettings:
+    """Host headers (and browser Origins) the server answers to: localhost on its port, plus
+    the names it is published under, e.g. mcp.example.com behind a proxy."""
+    hosts = [f"127.0.0.1:{port}", f"localhost:{port}", f"[::1]:{port}", *extra_hosts]
+    origins = [f"{scheme}://{h}" for h in hosts for scheme in ("http", "https")]
+    return TransportSecuritySettings(enable_dns_rebinding_protection=True, allowed_hosts=hosts,
+                                     allowed_origins=origins)
+
+
+def build_app(server: Server, token: str, security: TransportSecuritySettings, **manager_options):
+    """ASGI app serving MCP at /mcp behind the bearer token and the Host/Origin checks."""
+    manager = StreamableHTTPSessionManager(app=server, security_settings=security, **manager_options)
 
     @contextlib.asynccontextmanager
     async def lifespan(_app):
@@ -110,12 +132,25 @@ def build_app(server: Server, token: str, **manager_options):
     return BearerAuth(app, token)
 
 
-def serve(server: Server, state_dir: Path, port: int) -> None:
+def check_bind(host: str, behind_tls_proxy: bool) -> None:
+    """Plain HTTP never leaves the machine: another address needs a TLS proxy in front."""
+    if not is_loopback(host) and not behind_tls_proxy:
+        sys.exit(f"lakeward-adf: refusing to serve plain HTTP on {host}. Put a TLS-terminating proxy "
+                 "(nginx, Caddy, Azure App Service, ...) in front and add --behind-tls-proxy, or "
+                 "keep the default 127.0.0.1.")
+
+
+def serve(server: Server, state_dir: Path, port: int, host: str = "127.0.0.1",
+          allowed_hosts: list[str] = (), behind_tls_proxy: bool = False) -> None:
     import uvicorn
 
+    check_bind(host, behind_tls_proxy)
     token, created = load_or_create_token(state_dir)
     if created:
         print(f"lakeward-adf: new HTTP token saved to {created}", file=sys.stderr)
-    print(f"lakeward-adf: MCP over HTTP at http://127.0.0.1:{port}/mcp "
+    print(f"lakeward-adf: MCP over HTTP at http://{host}:{port}/mcp "
           "(send Authorization: Bearer <token>)", file=sys.stderr)
-    uvicorn.run(build_app(server, token), host="127.0.0.1", port=port, log_level="warning")
+    app = build_app(server, token, security_settings(port, list(allowed_hosts)))
+    # Behind a proxy, take the client address from X-Forwarded-For (uvicorn trusts it only
+    # from the proxy addresses in FORWARDED_ALLOW_IPS, 127.0.0.1 by default).
+    uvicorn.run(app, host=host, port=port, log_level="warning", proxy_headers=behind_tls_proxy)

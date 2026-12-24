@@ -153,12 +153,19 @@ def main() -> None:
     parser.add_argument("--read-only", action="store_true", help="expose only read-only tools (overrides --allow-writes)")
     parser.add_argument("--transport", choices=["stdio", "http"], default="stdio",
                         help="stdio (started by an MCP client, the default) or http (self-hosted)")
+    parser.add_argument("--host", default="127.0.0.1",
+                        help="HTTP address to listen on (default 127.0.0.1; others need --behind-tls-proxy)")
     parser.add_argument("--port", type=int, default=8765, help="HTTP port (default 8765)")
+    parser.add_argument("--allowed-host", action="append", default=[], metavar="HOST[:PORT]",
+                        help="extra Host header to accept, e.g. the public name behind a proxy (repeatable)")
+    parser.add_argument("--behind-tls-proxy", action="store_true",
+                        help="allow a non-local --host because a TLS-terminating proxy sits in front")
     args = parser.parse_args()
     _select_tools(_read_only(args.allow_writes, args.read_only))
     if args.transport == "http":
         from mcp_adf import http_transport
-        http_transport.serve(server, audit.STATE_DIR, args.port)
+        http_transport.serve(server, audit.STATE_DIR, args.port, args.host, args.allowed_host,
+                             args.behind_tls_proxy)
     else:
         asyncio.run(run())
 

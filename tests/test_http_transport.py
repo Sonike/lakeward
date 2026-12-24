@@ -17,8 +17,12 @@ INIT = {"jsonrpc": "2.0", "id": 1, "method": "initialize",
 HEADERS = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
 
 
-def client(**options):
-    return TestClient(http_transport.build_app(server, TOKEN, **options), base_url="http://127.0.0.1:8765")
+AUTH = {**HEADERS, "Authorization": f"Bearer {TOKEN}"}
+
+
+def client(extra_hosts=(), base_url="http://127.0.0.1:8765"):
+    security = http_transport.security_settings(8765, list(extra_hosts))
+    return TestClient(http_transport.build_app(server, TOKEN, security), base_url=base_url)
 
 
 class AuthTest(unittest.TestCase):
@@ -33,9 +37,31 @@ class AuthTest(unittest.TestCase):
 
     def test_right_token_opens_an_mcp_session(self):
         with client() as c:
-            r = c.post("/mcp", json=INIT, headers={**HEADERS, "Authorization": f"Bearer {TOKEN}"})
+            r = c.post("/mcp", json=INIT, headers=AUTH)
             self.assertEqual(r.status_code, 200)
             self.assertIn('"name":"adf"', r.text.replace(" ", ""))
+
+
+class HostTest(unittest.TestCase):
+    def test_unknown_host_is_rejected(self):  # DNS rebinding: a page on evil.example pointed at 127.0.0.1
+        with client() as c:
+            self.assertEqual(c.post("/mcp", json=INIT, headers={**AUTH, "Host": "evil.example"}).status_code, 421)
+
+    def test_foreign_browser_origin_is_rejected(self):
+        with client() as c:
+            r = c.post("/mcp", json=INIT, headers={**AUTH, "Origin": "https://evil.example"})
+            self.assertEqual(r.status_code, 403)
+
+    def test_published_name_is_accepted(self):
+        with client(extra_hosts=["mcp.example.com"], base_url="https://mcp.example.com") as c:
+            self.assertEqual(c.post("/mcp", json=INIT, headers=AUTH).status_code, 200)
+
+    def test_plain_http_off_the_machine_refuses_to_start(self):
+        with self.assertRaises(SystemExit):
+            http_transport.check_bind("0.0.0.0", behind_tls_proxy=False)
+        http_transport.check_bind("0.0.0.0", behind_tls_proxy=True)
+        http_transport.check_bind("::1", behind_tls_proxy=False)
+        http_transport.check_bind("localhost", behind_tls_proxy=False)
 
 
 class TokenTest(unittest.TestCase):
