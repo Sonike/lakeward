@@ -1,5 +1,6 @@
 """HTTP mode: nothing without the bearer token, a working MCP session with it."""
 
+import json
 import os
 import tempfile
 import unittest
@@ -8,7 +9,7 @@ from unittest import mock
 
 from starlette.testclient import TestClient
 
-from mcp_adf import http_transport
+from mcp_adf import audit, http_transport
 from mcp_adf.server import server
 
 TOKEN = "t" * 40
@@ -62,6 +63,20 @@ class HostTest(unittest.TestCase):
         http_transport.check_bind("0.0.0.0", behind_tls_proxy=True)
         http_transport.check_bind("::1", behind_tls_proxy=False)
         http_transport.check_bind("localhost", behind_tls_proxy=False)
+
+
+class AuditTest(unittest.TestCase):
+    def test_audit_records_the_caller_address(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(audit, "_LOG_DIR", Path(tmp)), client() as c:
+            r = c.post("/mcp", json=INIT, headers=AUTH)
+            session = {**AUTH, "mcp-session-id": r.headers["mcp-session-id"],
+                       "mcp-protocol-version": "2025-06-18"}
+            c.post("/mcp", json={"jsonrpc": "2.0", "method": "notifications/initialized"}, headers=session)
+            call = {"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+                    "params": {"name": "list_pipelines", "arguments": {}}}
+            self.assertEqual(c.post("/mcp", json=call, headers=session).status_code, 200)
+            entry = json.loads(next(Path(tmp).rglob("audit.jsonl")).read_text(encoding="utf-8"))
+        self.assertEqual((entry["tool"], entry["client"]), ("list_pipelines", "testclient"))
 
 
 class TokenTest(unittest.TestCase):

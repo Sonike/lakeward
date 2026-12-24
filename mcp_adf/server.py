@@ -73,6 +73,15 @@ def _log_call_best_effort(*args, **kwargs) -> None:
         print(f"[mcp_adf] audit logging failed (tool result unaffected): {log_exc}", file=sys.stderr)
 
 
+def _caller() -> str | None:
+    """Client address of the HTTP request behind this call; None over stdio."""
+    try:
+        request = server.request_context.request
+    except LookupError:
+        return None
+    return getattr(getattr(request, "client", None), "host", None)
+
+
 @server.call_tool()
 async def call_tool(name: str, arguments: dict) -> CallToolResult:
     fn = _TOOL_MAP.get(name)
@@ -102,11 +111,12 @@ async def call_tool(name: str, arguments: dict) -> CallToolResult:
             return {"error": str(exc)}
         return fn(**{**arguments, **target})
 
+    caller = _caller()
     start = time.monotonic()
     try:
         result = await loop.run_in_executor(None, invoke)
     except Exception as exc:
-        _log_call_best_effort(name, arguments, mutating=mutating,duration_ms=(time.monotonic() - start) * 1000, error=exc)
+        _log_call_best_effort(name, arguments, mutating=mutating, client=caller,duration_ms=(time.monotonic() - start) * 1000, error=exc)
         raise
     # Many tool functions signal a blocked write or a required human confirmation (e.g. the
     # pre-delete rollback gate) by returning an {"error": ...}/{"requires_confirmation": ...}
@@ -116,7 +126,7 @@ async def call_tool(name: str, arguments: dict) -> CallToolResult:
     blocked = isinstance(result, dict) and "error" in result
     requires_confirmation = isinstance(result, dict) and result.get("requires_confirmation") is True
     _log_call_best_effort(
-        name, arguments, mutating=mutating, duration_ms=(time.monotonic() - start) * 1000,
+        name, arguments, mutating=mutating, client=caller, duration_ms=(time.monotonic() - start) * 1000,
         result=result, blocked=blocked, requires_confirmation=requires_confirmation,
     )
     return CallToolResult(
