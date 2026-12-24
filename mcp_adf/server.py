@@ -147,13 +147,20 @@ def _check_renamed_settings() -> None:
 
 def main() -> None:
     _check_renamed_settings()
-    parser = argparse.ArgumentParser(prog="lakeward-adf", description="Azure Data Factory MCP server (stdio).")
+    parser = argparse.ArgumentParser(prog="lakeward-adf", description="Azure Data Factory MCP server.")
     parser.add_argument("--allow-writes", action="store_true",
                         help="expose the tools that change the factory (off by default)")
     parser.add_argument("--read-only", action="store_true", help="expose only read-only tools (overrides --allow-writes)")
+    parser.add_argument("--transport", choices=["stdio", "http"], default="stdio",
+                        help="stdio (started by an MCP client, the default) or http (self-hosted)")
+    parser.add_argument("--port", type=int, default=8765, help="HTTP port (default 8765)")
     args = parser.parse_args()
     _select_tools(_read_only(args.allow_writes, args.read_only))
-    asyncio.run(run())
+    if args.transport == "http":
+        from mcp_adf import http_transport
+        http_transport.serve(server, audit.STATE_DIR, args.port)
+    else:
+        asyncio.run(run())
 
 
 if __name__ == "__main__":

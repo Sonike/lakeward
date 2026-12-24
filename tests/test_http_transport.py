@@ -1,0 +1,84 @@
+"""HTTP mode: nothing without the bearer token, a working MCP session with it."""
+
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from starlette.testclient import TestClient
+
+from mcp_adf import http_transport
+from mcp_adf.server import server
+
+TOKEN = "t" * 40
+INIT = {"jsonrpc": "2.0", "id": 1, "method": "initialize",
+        "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "test", "version": "0"}}}
+HEADERS = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
+
+
+def client(**options):
+    return TestClient(http_transport.build_app(server, TOKEN, **options), base_url="http://127.0.0.1:8765")
+
+
+class AuthTest(unittest.TestCase):
+    def test_no_token_is_rejected(self):
+        with client() as c:
+            self.assertEqual(c.post("/mcp", json=INIT, headers=HEADERS).status_code, 401)
+
+    def test_wrong_token_is_rejected(self):
+        with client() as c:
+            r = c.post("/mcp", json=INIT, headers={**HEADERS, "Authorization": "Bearer " + "x" * 40})
+            self.assertEqual(r.status_code, 401)
+
+    def test_right_token_opens_an_mcp_session(self):
+        with client() as c:
+            r = c.post("/mcp", json=INIT, headers={**HEADERS, "Authorization": f"Bearer {TOKEN}"})
+            self.assertEqual(r.status_code, 200)
+            self.assertIn('"name":"adf"', r.text.replace(" ", ""))
+
+
+class TokenTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.state = Path(tmp.name)
+        patcher = mock.patch.dict(os.environ, {}, clear=False)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        os.environ.pop(http_transport.TOKEN_ENV, None)
+
+    def test_token_is_created_once_and_reused(self):
+        first, created = http_transport.load_or_create_token(self.state)
+        again, created_again = http_transport.load_or_create_token(self.state)
+        self.assertEqual(first, again)
+        self.assertEqual(created, self.state / "http-token")
+        self.assertIsNone(created_again)
+        self.assertGreaterEqual(len(first), 32)
+
+    def test_token_from_environment(self):
+        os.environ[http_transport.TOKEN_ENV] = TOKEN
+        self.assertEqual(http_transport.load_or_create_token(self.state), (TOKEN, None))
+
+    def test_empty_or_short_token_file_refuses_to_start(self):
+        for content in ("", "   ", "short"):
+            (self.state / "http-token").write_text(content, encoding="utf-8")
+            with self.assertRaises(SystemExit, msg=repr(content)):
+                http_transport.load_or_create_token(self.state)
+
+    def test_auth_never_accepts_an_empty_token(self):
+        with self.assertRaises(ValueError):
+            http_transport.BearerAuth(app=None, token="")
+
+    def test_no_temporary_files_left(self):
+        http_transport.load_or_create_token(self.state)
+        self.assertEqual([p.name for p in self.state.iterdir()], ["http-token"])
+
+    def test_short_token_refuses_to_start(self):
+        os.environ[http_transport.TOKEN_ENV] = "short"
+        with self.assertRaises(SystemExit):
+            http_transport.load_or_create_token(self.state)
+
+
+if __name__ == "__main__":
+    unittest.main()
