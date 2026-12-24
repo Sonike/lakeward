@@ -146,22 +146,23 @@ def _follow_single_chain(
     return {"execution_path": execution_path, "leaf": _make_leaf(leaf_step)}
 
 
+def _err_field(err, key: str, attr: str) -> str | None:
+    """A field of an activity error, which ADF returns as a dict or as an SDK object."""
+    return err.get(key) if isinstance(err, dict) else getattr(err, attr, None)
+
+
 def _make_leaf(step: dict) -> dict:
     err = step.get("error") or {}
-
-    def _err_field(key: str, attr: str) -> str | None:
-        return err.get(key) if isinstance(err, dict) else getattr(err, attr, None)
-
     return {
         "pipeline_name": step["pipeline_name"],
         "run_id": step["run_id"],
         "activity_name": step["activity_name"],
         "activity_type": step["activity_type"],
         "activity_run_id": step.get("activity_run_id"),
-        "error_code": _err_field("errorCode", "error_code"),
-        "failure_type": _err_field("failureType", "failure_type"),
-        "error_source": _err_field("target", "target"),
-        "message": _err_field("message", "message"),
+        "error_code": _err_field(err, "errorCode", "error_code"),
+        "failure_type": _err_field(err, "failureType", "failure_type"),
+        "error_source": _err_field(err, "target", "target"),
+        "message": _err_field(err, "message", "message"),
     }
 
 
@@ -485,7 +486,7 @@ def get_activity_run_history(
     runs = _all_runs(lambda p: client.pipeline_runs.query_by_factory(resource_group, factory_name, p), run_filter, "RunStart")
     failed_runs = [r for r in runs if r.status == "Failed"][:5]  # 5 most recent (runs are newest first)
 
-    # Aggregate: activity_name → {failure_count, last_error_code, last_failed_at}
+    # Per activity: how often it failed, and the error of its latest failure.
     aggregated: dict[str, dict] = {}
     for run in failed_runs:
         if not run.run_id:
@@ -497,45 +498,21 @@ def get_activity_run_history(
         except Exception:
             continue
         for a in failed_activities:
-            name = a.activity_name or "unknown"
             err = a.error or {}
+            failed_at = str(a.activity_run_end or a.activity_run_start or "")
+            entry = aggregated.setdefault(a.activity_name or "unknown", {"failure_count": 0, "last_failed_at": ""})
+            entry["failure_count"] += 1
+            if failed_at >= entry["last_failed_at"]:
+                entry.update(
+                    last_error_code=_err_field(err, "errorCode", "error_code"),
+                    last_failure_type=_err_field(err, "failureType", "failure_type"),
+                    last_error_source=_err_field(err, "target", "target"),
+                    last_activity_run_id=a.activity_run_id,
+                    last_failed_at=failed_at,
+                )
 
-            def _err_field(key: str, attr: str, err=err) -> str | None:
-                return err.get(key) if isinstance(err, dict) else getattr(err, attr, None)
-
-            failed_at_dt = a.activity_run_end or a.activity_run_start
-            failed_at = str(failed_at_dt or "")
-            if name not in aggregated:
-                aggregated[name] = {
-                    "failure_count": 0,
-                    "last_error_code": None,
-                    "last_failure_type": None,
-                    "last_error_source": None,
-                    "last_activity_run_id": None,
-                    "last_failed_at": "",
-                    "last_failed_at_dt": None,
-                }
-            aggregated[name]["failure_count"] += 1
-            if failed_at >= aggregated[name]["last_failed_at"]:
-                aggregated[name]["last_error_code"] = _err_field("errorCode", "error_code")
-                aggregated[name]["last_failure_type"] = _err_field("failureType", "failure_type")
-                aggregated[name]["last_error_source"] = _err_field("target", "target")
-                aggregated[name]["last_activity_run_id"] = a.activity_run_id
-                aggregated[name]["last_failed_at"] = failed_at
-                aggregated[name]["last_failed_at_dt"] = failed_at_dt
-
-    summary = [
-        {
-            "activity_name": name,
-            "failure_count": data["failure_count"],
-            "last_error_code": data["last_error_code"],
-            "last_failure_type": data["last_failure_type"],
-            "last_error_source": data["last_error_source"],
-            "last_activity_run_id": data["last_activity_run_id"],
-            "last_failed_at": data["last_failed_at"],
-        }
-        for name, data in sorted(aggregated.items(), key=lambda x: -x[1]["failure_count"])
-    ]
+    summary = [{"activity_name": name, **data}
+               for name, data in sorted(aggregated.items(), key=lambda x: -x[1]["failure_count"])]
     return {
         "pipeline_name": pipeline_name,
         "runs_checked": len(failed_runs),
