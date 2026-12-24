@@ -365,6 +365,18 @@ def get_pipeline_run_status(
     return {"run_id": run_id, "status": run.status, "message": run.message}
 
 
+def _run_row(r) -> dict:
+    """One pipeline run as the run-history tools return it."""
+    by = r.invoked_by
+    return {
+        "run_id": r.run_id,
+        "status": r.status,
+        "start": str(r.run_start),
+        "end": str(r.run_end),
+        "triggered_by": {"name": getattr(by, "name", None), "type": getattr(by, "invoked_by_type", None)} if by else None,
+    }
+
+
 def get_pipeline_run_history(
     pipeline_name: str, factory_name: str,
     subscription_id: str, resource_group: str,
@@ -381,16 +393,7 @@ def get_pipeline_run_history(
     runs = _all_runs(lambda p: client.pipeline_runs.query_by_factory(resource_group, factory_name, p), run_filter, "RunStart")
     return {
         "runs": [
-            {
-                "run_id": r.run_id,
-                "status": r.status,
-                "start": str(r.run_start),
-                "end": str(r.run_end),
-                "triggered_by": {
-                    "name": getattr(r.invoked_by, "name", None),
-                    "type": getattr(r.invoked_by, "invoked_by_type", None),
-                } if r.invoked_by else None,
-            }
+            _run_row(r)
             for r in runs
         ]
     }
@@ -411,17 +414,7 @@ def list_pipeline_runs(
     runs = _all_runs(lambda p: client.pipeline_runs.query_by_factory(resource_group, factory_name, p), run_filter, "RunStart")
     return {
         "runs": [
-            {
-                "pipeline_name": r.pipeline_name,
-                "run_id": r.run_id,
-                "status": r.status,
-                "start": str(r.run_start),
-                "end": str(r.run_end),
-                "triggered_by": {
-                    "name": getattr(r.invoked_by, "name", None),
-                    "type": getattr(r.invoked_by, "invoked_by_type", None),
-                } if r.invoked_by else None,
-            }
+            {"pipeline_name": r.pipeline_name, **_run_row(r)}
             for r in runs
         ]
     }
