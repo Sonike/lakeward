@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 import re
@@ -60,12 +61,42 @@ def redact(value, _named_secret: bool = False):
     return value
 
 
+def _fingerprint(value) -> str:
+    """Hash of an already redacted definition: tells calls with the same definition apart
+    from different ones, without being reversible to any secret."""
+    return "sha256:" + hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()[:16]
+
+
+def _arguments(arguments: dict) -> dict:
+    # Redact first, then fingerprint: a plain hash of a definition holding a short secret
+    # (a global parameter password) could be brute-forced, so no secret feeds the hash.
+    safe = redact(arguments)
+    return {k: (_fingerprint(v) if k == "definition" and v is not None else v) for k, v in safe.items()}
+
+
+def _outcome(result) -> dict | None:
+    """Plain top-level fields of a tool result (names, flags, state name, etag, error code):
+    nested data such as definitions or run payloads is dropped."""
+    if not isinstance(result, dict):
+        return None
+    return redact({k: v for k, v in result.items() if isinstance(v, (str, int, float, bool)) or v is None})
+
+
+def _error(error: BaseException) -> dict:
+    code = getattr(error, "error_code", None) or getattr(getattr(error, "error", None), "code", None)
+    status = getattr(error, "status_code", None)
+    return {k: v for k, v in (("type", type(error).__name__), ("code", code), ("status", status)) if v is not None}
+
+
 def log_call(name: str, arguments: dict, *, mutating: bool, duration_ms: float,
              result: dict | None = None, error: BaseException | None = None,
              blocked: bool = False, requires_confirmation: bool = False) -> None:
     """Appends one audit entry to logs/<YYYY-MM-DD>/audit.jsonl.
 
-    `arguments` are the caller-supplied args; secrets in them are redacted before writing.
+    The log records what was done, not the data it was done with: a `definition` argument
+    is kept only as a fingerprint (the content itself is in the snapshot taken by the tool),
+    a write's result only as its plain outcome fields, and an exception only as its type and
+    code. What remains is still redacted, as a second layer.
 
     `blocked`/`requires_confirmation` distinguish a tool call that returned an
     {"error": ...} or {"requires_confirmation": ...} dict (no raised exception, but
@@ -81,16 +112,16 @@ def log_call(name: str, arguments: dict, *, mutating: bool, duration_ms: float,
         "timestamp": now.isoformat(),
         "tool": name,
         "mutating": mutating,
-        "arguments": redact(arguments),
+        "arguments": _arguments(arguments),
         "duration_ms": round(duration_ms, 1),
     }
     if error is not None:
-        entry["error"] = _scrub(str(error))
+        entry["error"] = _error(error)
     else:
         # Results of read-only tools (run output, activity input/output, definitions) are
         # data, not changes: the log records that they were read, not their content.
         if mutating:
-            entry["result"] = redact(result)
+            entry["result"] = _outcome(result)
         if blocked:
             entry["blocked"] = True
         if requires_confirmation:

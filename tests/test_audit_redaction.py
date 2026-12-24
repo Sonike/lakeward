@@ -28,14 +28,22 @@ class AuditRedactionTest(unittest.TestCase):
     def test_secrets_never_reach_disk(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(audit, "_LOG_DIR", Path(tmp)):
             audit.log_call("update_linked_service_definition", ARGS, mutating=True,
-                           duration_ms=1.0, result={"definition": ARGS["definition"]})
+                           duration_ms=1.0, result={"definition": ARGS["definition"], "saved_state_name": "s1"})
             text = next(Path(tmp).rglob("audit.jsonl")).read_text(encoding="utf-8")
         self.assertNotIn("Hunter2", text)
         entry = json.loads(text)
-        props = entry["arguments"]["definition"]["typeProperties"]
-        self.assertEqual(props["connectionString"], audit.REDACTED)
-        self.assertEqual(props["server"], "x.database.windows.net")  # non-secrets kept
+        self.assertTrue(entry["arguments"]["definition"].startswith("sha256:"))  # fingerprint, not content
         self.assertEqual(entry["arguments"]["reason"], "rotate host")
+        self.assertEqual(entry["result"], {"saved_state_name": "s1"})  # outcome only
+
+    def test_fingerprint_does_not_depend_on_secrets(self):
+        a = {"global_parameter_name": "db_password", "definition": {"type": "String", "value": "pw1"}}
+        b = {"global_parameter_name": "db_password", "definition": {"type": "String", "value": "pw2"}}
+        self.assertEqual(audit._arguments(a), audit._arguments(b))
+
+    def test_same_definition_same_fingerprint(self):
+        self.assertEqual(audit._arguments({"definition": {"a": 1, "b": 2}}),
+                         audit._arguments({"definition": {"b": 2, "a": 1}}))
 
     def test_secrets_inside_strings_are_scrubbed(self):
         text = audit.redact({
@@ -69,14 +77,15 @@ class AuditRedactionTest(unittest.TestCase):
         self.assertEqual(audit.redact({"type": "securestring", "value": "a", "defaultValue": "b"}),
                          {"type": "securestring", "value": audit.REDACTED, "defaultValue": audit.REDACTED})
 
-    def test_errors_are_scrubbed_and_read_results_not_logged(self):
+    def test_errors_keep_only_type_and_code_and_read_results_not_logged(self):
+        error = RuntimeError("AccountKey=Hunter2 rejected")
+        error.status_code = 403
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(audit, "_LOG_DIR", Path(tmp)):
-            audit.log_call("rerun_pipeline", {}, mutating=True, duration_ms=1.0,
-                           error=RuntimeError("AccountKey=Hunter2 rejected"))
+            audit.log_call("rerun_pipeline", {}, mutating=True, duration_ms=1.0, error=error)
             audit.log_call("get_activity_run_io", {}, mutating=False, duration_ms=1.0,
                            result={"output": "rows: 42"})
             lines = next(Path(tmp).rglob("audit.jsonl")).read_text(encoding="utf-8").splitlines()
-        self.assertNotIn("Hunter2", lines[0])
+        self.assertEqual(json.loads(lines[0])["error"], {"type": "RuntimeError", "status": 403})
         self.assertNotIn("result", json.loads(lines[1]))
 
     def test_caller_dict_is_not_changed(self):
