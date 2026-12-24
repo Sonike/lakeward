@@ -264,7 +264,16 @@ def get_activity_run_error(
     if not failed_runs:
         return {"error": "no_failed_run_found"}
 
-    master_run_id: str | None = failed_runs[0].run_id
+    def distance_from_event(run) -> tuple[timedelta, bool]:
+        start = run.run_start
+        if start is None:
+            # Keep the original query order when no failed run has a start time.
+            return timedelta.max, True
+        if start.tzinfo is None:
+            start = start.replace(tzinfo=timezone.utc)
+        return abs(start - ts), start > ts
+
+    master_run_id: str | None = min(failed_runs, key=distance_from_event).run_id
     if not master_run_id:
         return {"error": "run_id_unavailable"}
     return _resolve_nested_failure(
