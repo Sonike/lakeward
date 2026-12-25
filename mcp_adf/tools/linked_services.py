@@ -1,7 +1,10 @@
 from azure.core.exceptions import ResourceNotFoundError
 from azure.mgmt.datafactory.models import LinkedServiceResource
 
-from mcp_adf.tools._checkpoints import _ensure_baseline, _record_drift, _find_snapshot, _list_snapshots, _navigate, _push_snapshot
+from mcp_adf.tools._checkpoints import (
+    _ensure_baseline, _find_snapshot, _list_snapshots, _navigate, _push_snapshot, _record_creation,
+    _record_drift, _snapshot_dir,
+)
 from mcp_adf.tools._shared import _client, _reject_if_dropped_fields, _reject_if_miscased, _to_wire_dict, _live
 
 
@@ -67,21 +70,16 @@ def create_linked_service(
     except ResourceNotFoundError:
         pass
 
-    _push_snapshot(
-        "linkedservice", factory_name, service_name,
-        definition=None, reason=reason, change_summary="linked service did not exist",
-        state_name="before-creation", action="create",
-    )
-
     linked_service_resource, error = _to_resource(definition)
     if error:
         return error
+    target = ("linkedservice", factory_name, service_name)
+    _snapshot_dir(*target)  # Check the snapshot path before writing to Azure.
     created = client.linked_services.create_or_update(resource_group, factory_name, service_name, linked_service_resource)
 
-    saved = _push_snapshot(
-        "linkedservice", factory_name, service_name,
-        definition=_to_wire_dict(created), reason=reason, change_summary="linked service created",
-        state_name=state_name or "created",
+    saved = _record_creation(
+        *target, label="linked service", definition=_to_wire_dict(created),
+        reason=reason, state_name=state_name,
     )
     return {
         "service_name": service_name,

@@ -1,7 +1,10 @@
 from azure.core.exceptions import HttpResponseError, ResourceNotFoundError
 from azure.mgmt.datafactory.models import GlobalParameterResource
 
-from mcp_adf.tools._checkpoints import _ensure_baseline, _record_drift, _find_snapshot, _list_snapshots, _navigate, _push_snapshot
+from mcp_adf.tools._checkpoints import (
+    _ensure_baseline, _find_snapshot, _list_snapshots, _navigate, _push_snapshot, _record_creation,
+    _record_drift, _snapshot_dir,
+)
 from mcp_adf.tools._shared import _client, _reject_if_dropped_fields, _reject_if_miscased, _to_wire_dict
 
 # ADF only allows ONE Global Parameters resource per factory, and its name must literally
@@ -148,22 +151,17 @@ def create_global_parameter(
     if global_parameter_name in properties:
         return {"error": "global_parameter_already_exists", "global_parameter_name": global_parameter_name}
 
-    _push_snapshot(
-        "globalparameter", factory_name, global_parameter_name,
-        definition=None, reason=reason, change_summary="global parameter did not exist",
-        state_name="before-creation", action="create",
-    )
-
+    target = ("globalparameter", factory_name, global_parameter_name)
+    _snapshot_dir(*target)  # Check the snapshot path before writing to Azure.
     merged = {**properties, global_parameter_name: definition}
     error, updated = _write_all_properties(client, resource_group, factory_name, merged, etag)
     if error:
         return error
     updated_properties = _to_wire_dict(updated)
 
-    saved = _push_snapshot(
-        "globalparameter", factory_name, global_parameter_name,
-        definition=updated_properties.get(global_parameter_name),
-        reason=reason, change_summary="global parameter created", state_name=state_name or "created",
+    saved = _record_creation(
+        *target, label="global parameter", definition=updated_properties.get(global_parameter_name),
+        reason=reason, state_name=state_name,
     )
     return {
         "global_parameter_name": global_parameter_name,

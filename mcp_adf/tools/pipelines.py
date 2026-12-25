@@ -4,7 +4,10 @@ from azure.core.exceptions import ResourceNotFoundError
 from azure.mgmt.datafactory import DataFactoryManagementClient
 from azure.mgmt.datafactory.models import PipelineResource, RunFilterParameters, RunQueryFilter
 
-from mcp_adf.tools._checkpoints import _ensure_baseline, _record_drift, _find_snapshot, _list_snapshots, _navigate, _push_snapshot
+from mcp_adf.tools._checkpoints import (
+    _ensure_baseline, _find_snapshot, _list_snapshots, _navigate, _push_snapshot, _record_creation,
+    _record_drift, _snapshot_dir,
+)
 from mcp_adf.tools._shared import _client, _reject_if_dropped_fields, _reject_if_miscased, _to_wire_dict, _live, _all_runs
 
 
@@ -49,12 +52,6 @@ def create_pipeline(
     except ResourceNotFoundError:
         pass
 
-    _push_snapshot(
-        "pipeline", factory_name, pipeline_name,
-        definition=None, reason=reason, change_summary="pipeline did not exist",
-        state_name="before-creation", action="create",
-    )
-
     properties = definition.get("properties", definition)
     error = _reject_if_dropped_fields(properties, PipelineResource, "pipeline")
     if error:
@@ -63,12 +60,13 @@ def create_pipeline(
     error = _reject_if_miscased(pipeline_resource, "pipeline")
     if error:
         return error
+    target = ("pipeline", factory_name, pipeline_name)
+    _snapshot_dir(*target)  # Check the snapshot path before writing to Azure.
     created = client.pipelines.create_or_update(resource_group, factory_name, pipeline_name, pipeline_resource)
 
-    saved = _push_snapshot(
-        "pipeline", factory_name, pipeline_name,
-        definition=_to_wire_dict(created), reason=reason, change_summary="pipeline created",
-        state_name=state_name or "created",
+    saved = _record_creation(
+        *target, label="pipeline", definition=_to_wire_dict(created),
+        reason=reason, state_name=state_name,
     )
     return {
         "pipeline_name": pipeline_name,

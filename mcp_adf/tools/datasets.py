@@ -1,7 +1,10 @@
 from azure.core.exceptions import ResourceNotFoundError
 from azure.mgmt.datafactory.models import DatasetResource
 
-from mcp_adf.tools._checkpoints import _ensure_baseline, _record_drift, _find_snapshot, _list_snapshots, _navigate, _push_snapshot
+from mcp_adf.tools._checkpoints import (
+    _ensure_baseline, _find_snapshot, _list_snapshots, _navigate, _push_snapshot, _record_creation,
+    _record_drift, _snapshot_dir,
+)
 from mcp_adf.tools._shared import _client, _reject_if_dropped_fields, _reject_if_miscased, _to_wire_dict, _live
 
 
@@ -35,12 +38,6 @@ def create_dataset(
     except ResourceNotFoundError:
         pass
 
-    _push_snapshot(
-        "dataset", factory_name, dataset_name,
-        definition=None, reason=reason, change_summary="dataset did not exist",
-        state_name="before-creation", action="create",
-    )
-
     properties = definition.get("properties", definition)
     error = _reject_if_dropped_fields({"properties": properties}, DatasetResource, "dataset")
     if error:
@@ -49,12 +46,13 @@ def create_dataset(
     error = _reject_if_miscased(dataset_resource, "dataset")
     if error:
         return error
+    target = ("dataset", factory_name, dataset_name)
+    _snapshot_dir(*target)  # Check the snapshot path before writing to Azure.
     created = client.datasets.create_or_update(resource_group, factory_name, dataset_name, dataset_resource)
 
-    saved = _push_snapshot(
-        "dataset", factory_name, dataset_name,
-        definition=_to_wire_dict(created), reason=reason, change_summary="dataset created",
-        state_name=state_name or "created",
+    saved = _record_creation(
+        *target, label="dataset", definition=_to_wire_dict(created),
+        reason=reason, state_name=state_name,
     )
     return {
         "dataset_name": dataset_name,

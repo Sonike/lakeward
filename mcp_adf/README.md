@@ -76,7 +76,7 @@ The old `ADF_TENANT_ID`, `ADF_CLIENT_ID`, `ADF_CLIENT_SECRET` and `ADF_SUBSCRIPT
 |---|---|
 | Approval | Mutating tools carry MCP annotations (`readOnlyHint`, `destructiveHint`) and require a `reason`, which clients show when asking you to approve. |
 | Your identity only | Credentials come only from your Azure login, never from tool arguments. The assistant can reach exactly what your Azure RBAC allows, and names the target factory in every proposed change. |
-| Snapshots | Before any change, the current definition is stored in `ADF_MCP_HOME`. `back_*`, `forward_*` and `rollback_*` move through that history. |
+| Snapshots | Updates save the current definition in `ADF_MCP_HOME` first. Creates record the prior absence and the new definition only after Azure accepts the write. `back_*`, `forward_*` and `rollback_*` move through that history. |
 | Audit log | One JSON line per tool call: tool, target, reason, outcome and timing. Definitions are recorded only as a fingerprint (the content is in the snapshot), errors only as type and code, and anything left is redacted, so secrets never reach the log. |
 | Read-only by default | Write tools are hidden and rejected until the server is started with `--allow-writes`. `--read-only` forces read-only in any case. |
 

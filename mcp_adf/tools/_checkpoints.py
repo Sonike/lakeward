@@ -141,6 +141,21 @@ def _push_snapshot(
     return {**entry, "definition": definition}
 
 
+def _record_creation(
+    kind: str, factory_name: str, resource_name: str, *,
+    label: str, definition: dict, reason: str, state_name: str | None,
+) -> dict:
+    """Record both sides of a successful create so a rejected write never moves the cursor."""
+    _push_snapshot(
+        kind, factory_name, resource_name, definition=None, reason=reason,
+        change_summary=f"{label} did not exist", state_name="before-creation", action="create",
+    )
+    return _push_snapshot(
+        kind, factory_name, resource_name, definition=definition, reason=reason,
+        change_summary=f"{label} created", state_name=state_name or "created",
+    )
+
+
 def _ensure_baseline(kind: str, factory_name: str, resource_name: str, current_definition: dict, reason: str) -> None:
     """
     If this resource has no history yet (e.g. it already existed before any create_pipeline/

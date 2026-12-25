@@ -1,7 +1,10 @@
 from azure.core.exceptions import ResourceNotFoundError
 from azure.mgmt.datafactory.models import DataFlowResource
 
-from mcp_adf.tools._checkpoints import _ensure_baseline, _record_drift, _find_snapshot, _list_snapshots, _navigate, _push_snapshot
+from mcp_adf.tools._checkpoints import (
+    _ensure_baseline, _find_snapshot, _list_snapshots, _navigate, _push_snapshot, _record_creation,
+    _record_drift, _snapshot_dir,
+)
 from mcp_adf.tools._shared import _client, _reject_if_dropped_fields, _reject_if_miscased, _to_wire_dict, _live
 
 
@@ -53,12 +56,6 @@ def create_data_flow(
     except ResourceNotFoundError:
         pass
 
-    _push_snapshot(
-        "dataflow", factory_name, data_flow_name,
-        definition=None, reason=reason, change_summary="data flow did not exist",
-        state_name="before-creation", action="create",
-    )
-
     properties = definition.get("properties", definition)
     error = _reject_if_dropped_fields({"properties": properties}, DataFlowResource, "data flow")
     if error:
@@ -67,12 +64,13 @@ def create_data_flow(
     error = _reject_if_miscased(data_flow_resource, "data flow")
     if error:
         return error
+    target = ("dataflow", factory_name, data_flow_name)
+    _snapshot_dir(*target)  # Check the snapshot path before writing to Azure.
     created = client.data_flows.create_or_update(resource_group, factory_name, data_flow_name, data_flow_resource)
 
-    saved = _push_snapshot(
-        "dataflow", factory_name, data_flow_name,
-        definition=_to_wire_dict(created), reason=reason, change_summary="data flow created",
-        state_name=state_name or "created",
+    saved = _record_creation(
+        *target, label="data flow", definition=_to_wire_dict(created),
+        reason=reason, state_name=state_name,
     )
     return {
         "data_flow_name": data_flow_name,

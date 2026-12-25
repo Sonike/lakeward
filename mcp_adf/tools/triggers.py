@@ -3,7 +3,10 @@ from datetime import datetime, timedelta, timezone
 from azure.core.exceptions import ResourceNotFoundError
 from azure.mgmt.datafactory.models import RunFilterParameters, RunQueryFilter, TriggerResource
 
-from mcp_adf.tools._checkpoints import _ensure_baseline, _record_drift, _find_snapshot, _list_snapshots, _navigate, _push_snapshot
+from mcp_adf.tools._checkpoints import (
+    _ensure_baseline, _find_snapshot, _list_snapshots, _navigate, _push_snapshot, _record_creation,
+    _record_drift, _snapshot_dir,
+)
 from mcp_adf.tools._shared import _client, _reject_if_dropped_fields, _reject_if_miscased, _to_wire_dict, _live, _all_runs
 
 
@@ -45,12 +48,6 @@ def create_trigger(
     except ResourceNotFoundError:
         pass
 
-    _push_snapshot(
-        "trigger", factory_name, trigger_name,
-        definition=None, reason=reason, change_summary="trigger did not exist",
-        state_name="before-creation", action="create",
-    )
-
     error = _reject_if_dropped_fields({"properties": definition}, TriggerResource, "trigger")
     if error:
         return error
@@ -58,12 +55,13 @@ def create_trigger(
     error = _reject_if_miscased(trigger_resource, "trigger")
     if error:
         return error
+    target = ("trigger", factory_name, trigger_name)
+    _snapshot_dir(*target)  # Check the snapshot path before writing to Azure.
     created = client.triggers.create_or_update(resource_group, factory_name, trigger_name, trigger_resource)
 
-    saved = _push_snapshot(
-        "trigger", factory_name, trigger_name,
-        definition=_stateless(_to_wire_dict(created)), reason=reason, change_summary="trigger created",
-        state_name=state_name or "created",
+    saved = _record_creation(
+        *target, label="trigger", definition=_stateless(_to_wire_dict(created)),
+        reason=reason, state_name=state_name,
     )
     return {
         "trigger_name": trigger_name,
